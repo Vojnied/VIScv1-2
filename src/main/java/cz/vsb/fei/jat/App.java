@@ -1,13 +1,32 @@
 package cz.vsb.fei.jat;
 
-import cz.vsb.fei.jat.objects.*;
-
+import cz.vsb.fei.jat.dao.IItemDao;
+import cz.vsb.fei.jat.database.GlobalConnector;
+import cz.vsb.fei.jat.database.TextConnection;
+import cz.vsb.fei.jat.objects.Address;
+import cz.vsb.fei.jat.objects.Customer;
+import cz.vsb.fei.jat.objects.Item;
+import cz.vsb.fei.jat.objects.Order;
+import cz.vsb.fei.jat.objects.ShoppingCart;
+import cz.vsb.fei.jat.presentation.ItemController;
+import cz.vsb.fei.jat.presentation.ItemViewMapper;
+import cz.vsb.fei.jat.service.ItemEntityMapper;
+import cz.vsb.fei.jat.service.ItemService;
+import cz.vsb.fei.jat.service.ItemServiceImpl;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 
 public class App {
 
     public static void main(String[] args) {
+        GlobalConnector.setConnection(new TextConnection());
+        IItemDao dao = GlobalConnector.getConnection().createItemDao();
+
+        ItemService service = new ItemServiceImpl(dao, new ItemEntityMapper());
+        ItemController controller = new ItemController(service, new ItemViewMapper());
+
+        System.out.println("Items from data layer:");
+        controller.getAllItems().forEach(System.out::println);
 
         // Addresses
         Address address1 = new Address(

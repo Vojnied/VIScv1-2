@@ -2,7 +2,6 @@ package cz.vsb.fei.jat.objects;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
@@ -13,4 +12,8 @@ public class Item {
     private String name;
     private String description;
     private BigDecimal price;
+
+    public BigDecimal getPriceWithVat() {
+        return price.multiply(new BigDecimal("1.21"));
+    }
 }

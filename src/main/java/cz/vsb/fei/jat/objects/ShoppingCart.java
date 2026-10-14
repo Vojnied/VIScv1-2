@@ -13,4 +13,10 @@ public class ShoppingCart {
     private BigDecimal currentPrice;
     private ArrayList<Item> items;
     private ArrayList<Order> orders;
+
+    public BigDecimal calculateTotalPrice() {
+        return items.stream()
+                .map(Item::getPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 }
