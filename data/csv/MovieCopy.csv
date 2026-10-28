@@ -1,0 +1,10 @@
+copy_id;movie_id;branch_id;format;copy_condition
+1;1;1;DVD;Good
+2;1;1;Blu-ray;Good
+3;1;2;DVD;Damaged
+4;2;1;Blu-ray;Good
+5;2;2;DVD;Good
+6;3;1;DVD;Retired
+7;3;2;VHS;Good
+8;4;1;Blu-ray;Good
+9;5;2;DVD;Good

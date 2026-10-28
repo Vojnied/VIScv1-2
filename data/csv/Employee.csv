@@ -1,0 +1,5 @@
+employee_id;branch_id;first_name;last_name
+1;1;Jan;Novak
+2;1;Eva;Kralova
+3;2;Petr;Svoboda
+4;2;Lucie;Dvorakova
