@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 public class ItemEntityMapper {
 
     public Item toDomain(ItemEntity e) {
-        return new Item(e.getId(), e.getName(), e.getDescription(), e.getPrice());
+        return new Item(e.getId(), e.getName(), e.getDescription(), e.getPrice(), e.getShoppingCartId());
     }
 
     public List<Item> toDomain(List<ItemEntity> list) {
@@ -16,6 +16,6 @@ public class ItemEntityMapper {
     }
 
     public ItemEntity toEntity(Item i) {
-        return new ItemEntity(i.getId(), i.getName(), i.getDescription(), i.getPrice());
+        return new ItemEntity(i.getId(), i.getName(), i.getDescription(), i.getPrice(), i.getShoppingCartId());
     }
 }

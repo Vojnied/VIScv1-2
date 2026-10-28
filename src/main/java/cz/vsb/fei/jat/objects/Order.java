@@ -7,5 +7,7 @@ import lombok.Getter;
 @Getter
 public class Order {
     private int id;
+    private ShoppingCart shoppingCart;
+    private Customer customer;
     private Address address;
 }

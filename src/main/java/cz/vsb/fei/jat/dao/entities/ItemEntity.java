@@ -11,4 +11,5 @@ public class ItemEntity {
     private String name;
     private String description;
     private BigDecimal price;
+    private int shoppingCartId;
 }

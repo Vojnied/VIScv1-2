@@ -12,6 +12,7 @@ public class Item {
     private String name;
     private String description;
     private BigDecimal price;
+    private int shoppingCartId;
 
     public BigDecimal getPriceWithVat() {
         return price.multiply(new BigDecimal("1.21"));

@@ -24,7 +24,8 @@ public class ItemTextDao implements IItemDao {
                             Integer.parseInt(p[0]),
                             p[1],
                             p[2],
-                            new BigDecimal(p[3])))
+                            new BigDecimal(p[3]),
+                            p.length > 4 ? Integer.parseInt(p[4]) : 0))
                     .collect(Collectors.toList());
         } catch (IOException e) {
             throw new DataAccessException("Unable to read " + file, e);
@@ -32,6 +33,7 @@ public class ItemTextDao implements IItemDao {
     }
 
     @Override
-    public void createItem(ItemEntity item) {
+    public int createItem(ItemEntity item) {
+        throw new UnsupportedOperationException("Text storage does not support creating items.");
     }
 }

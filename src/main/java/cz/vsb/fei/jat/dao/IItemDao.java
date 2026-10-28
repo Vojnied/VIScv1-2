@@ -5,5 +5,5 @@ import java.util.List;
 
 public interface IItemDao {
     List<ItemEntity> getAllItems();
-    void createItem(ItemEntity item);
+    int createItem(ItemEntity item);
 }
