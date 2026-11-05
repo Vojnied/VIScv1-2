@@ -1,0 +1,88 @@
+package cz.vsb.fei.jat.service;
+
+import cz.vsb.fei.jat.domain.BusinessRuleException;
+import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.Movie;
+import cz.vsb.fei.jat.domain.MovieDetail;
+import cz.vsb.fei.jat.repository.RepositoryFactory;
+import cz.vsb.fei.jat.support.CsvFixture;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CatalogServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    private RepositoryFactory factory;
+    private CatalogService service;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        factory = CsvFixture.create(tempDir);
+        service = new CatalogService(factory.movies(), factory.copies());
+    }
+
+    @AfterEach
+    void tearDown() {
+        factory.close();
+    }
+
+    @Test
+    void listsMoviesAndDetail() {
+        assertEquals(5, service.listMovies().size());
+        MovieDetail detail = service.getMovieDetail(1);
+        assertEquals(2, detail.actors().size());
+        assertEquals(2, detail.genres().size());
+    }
+
+    @Test
+    void listsCopiesAndAvailability() {
+        assertEquals(3, service.listCopies(1).size());
+        assertEquals(1, service.listAvailableCopies(1).size());
+        assertTrue(service.isCopyAvailable(2));
+    }
+
+    @Test
+    void unknownMovieThrows() {
+        assertThrows(NotFoundException.class, () -> service.getMovieDetail(999));
+        assertThrows(NotFoundException.class, () -> service.listCopies(999));
+    }
+
+    @Test
+    void addsMovieWithCastAndGenres() {
+        MovieDetail detail = service.addMovie(
+                new Movie(0, "Test Movie", 2020, 100),
+                List.of(1, 2), List.of(2, 6));
+
+        assertEquals(6, detail.movie().id());
+        assertEquals(2, detail.actors().size());
+        assertEquals(2, detail.genres().size());
+    }
+
+    @Test
+    void rejectsInvalidMovieValues() {
+        assertThrows(BusinessRuleException.class, () -> service.addMovie(
+                new Movie(0, " ", 2020, 100), List.of(), List.of()));
+        assertThrows(BusinessRuleException.class, () -> service.addMovie(
+                new Movie(0, "Bad", 1800, 100), List.of(), List.of()));
+        assertThrows(BusinessRuleException.class, () -> service.addMovie(
+                new Movie(0, "Bad", 2020, 0), List.of(), List.of()));
+    }
+
+    @Test
+    void rejectsUnknownActor() {
+        assertThrows(NotFoundException.class, () -> service.addMovie(
+                new Movie(0, "Bad cast", 2020, 100), List.of(999), List.of()));
+    }
+}
