@@ -83,4 +83,22 @@ public class MovieCopySqlRepository implements MovieCopyRepository {
                 new Object[]{copyId}, rs -> rs.getInt("available_count"));
         return !counts.isEmpty() && counts.get(0) > 0;
     }
+
+    @Override
+    public void update(MovieCopy copy) {
+        int rows = jdbc.update("UPDATE dbo.MovieCopy SET branch_id = ?, copy_condition = ? "
+                        + "WHERE copy_id = ?",
+                new Object[]{copy.branch().id(), copy.condition().dbValue(), copy.id()});
+        if (rows == 0) {
+            throw new cz.vsb.fei.jat.domain.NotFoundException("Copy " + copy.id() + " does not exist");
+        }
+        identityMap.remove(MovieCopy.class, copy.id());
+        invalidateRentals();
+    }
+
+    /** Aggregates built from the changed row must be rebuilt on the next read. */
+    private void invalidateRentals() {
+        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    }
 }

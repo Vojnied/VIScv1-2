@@ -98,6 +98,12 @@ class RentDialog extends Dialog<Rental> {
                     employeeList == null ? List.of() : employeeList));
             Ui.textCells(employeeBox, Ui::employeeText);
             employeeBox.setPromptText("Processed by");
+            // an account linked to an employee always processes rentals as that employee
+            if (actor.employeeId() != null) {
+                employeeBox.getItems().stream().filter(e -> e.id() == actor.employeeId())
+                        .findFirst().ifPresent(employeeBox::setValue);
+                employeeBox.setDisable(true);
+            }
             customerBox.setMaxWidth(Double.MAX_VALUE);
             employeeBox.setMaxWidth(Double.MAX_VALUE);
             who.addRow(0, Ui.label("Customer", "form-label"), customerBox);

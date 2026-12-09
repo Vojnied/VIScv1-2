@@ -26,11 +26,16 @@ public final class UserMapper {
         if (rs.wasNull()) {
             customerId = null;
         }
+        Integer employeeId = rs.getInt(prefix + "employee_id");
+        if (rs.wasNull()) {
+            employeeId = null;
+        }
         return identityMap.register(User.class, id, new User(
                 id,
                 rs.getString(prefix + "username"),
                 rs.getString(prefix + "password"),
                 UserRole.fromDb(rs.getString(prefix + "user_role")),
-                customerId));
+                customerId,
+                employeeId));
     }
 }

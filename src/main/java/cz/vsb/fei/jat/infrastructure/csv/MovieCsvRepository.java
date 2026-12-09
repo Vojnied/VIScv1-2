@@ -124,4 +124,53 @@ public class MovieCsvRepository implements MovieRepository {
         }
         return ids;
     }
+
+    @Override
+    public void update(Movie movie) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(r -> CsvLoader.integer(r, "movie_id") == movie.id())
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Movie " + movie.id() + " does not exist"));
+        row.put("title", movie.title());
+        row.put("release_year", movie.releaseYear() == null ? "" : movie.releaseYear().toString());
+        row.put("duration_minutes",
+                movie.durationMinutes() == null ? "" : movie.durationMinutes().toString());
+        unit.replace(TABLE, rows);
+        invalidate(movie.id());
+    }
+
+    @Override
+    public void delete(int movieId) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        if (!rows.removeIf(r -> CsvLoader.integer(r, "movie_id") == movieId)) {
+            throw new NotFoundException("Movie " + movieId + " does not exist");
+        }
+        unit.replace(TABLE, rows);
+        invalidate(movieId);
+    }
+
+    @Override
+    public void removeActors(int movieId) {
+        removeLinks(MOVIE_ACTOR, movieId);
+    }
+
+    @Override
+    public void removeGenres(int movieId) {
+        removeLinks(MOVIE_GENRE, movieId);
+    }
+
+    private void removeLinks(String table, int movieId) {
+        List<Map<String, String>> rows = unit.rowsForWrite(table);
+        rows.removeIf(r -> CsvLoader.integer(r, "movie_id") == movieId);
+        unit.replace(table, rows);
+    }
+
+    /** Copies and rentals embed the movie, so they are rebuilt on the next read. */
+    private void invalidate(int movieId) {
+        identityMap.remove(Movie.class, movieId);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.MovieCopy.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    }
 }

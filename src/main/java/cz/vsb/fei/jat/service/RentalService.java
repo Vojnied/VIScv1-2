@@ -92,6 +92,20 @@ public class RentalService {
         }
     }
 
+    /**
+     * The employee an administrator account works as, if it is linked to one.
+     */
+    public java.util.Optional<Employee> employeeOf(User actor) {
+        if (actor == null || actor.employeeId() == null) {
+            return java.util.Optional.empty();
+        }
+        try (UnitOfWork unit = factory.createUnit()) {
+            java.util.Optional<Employee> employee = unit.employees().findById(actor.employeeId());
+            unit.commit();
+            return employee;
+        }
+    }
+
     public List<RentalBranch> listBranches() {
         try (UnitOfWork unit = factory.createUnit()) {
             List<RentalBranch> branches = unit.branches().findAll();
@@ -116,6 +130,10 @@ public class RentalService {
     public Rental rent(User actor, int customerId, int employeeId, List<Integer> copyIds) {
         Authorization.requireSelfOrAdmin(actor, customerId,
                 "You can only rent copies for yourself");
+        if (actor.employeeId() != null && actor.employeeId() != employeeId) {
+            throw new AccessDeniedException(
+                    "Your account processes rentals as employee " + actor.employeeId());
+        }
         try (UnitOfWork unit = factory.createUnit()) {
             Customer customer = findCustomer(unit, customerId);
             Employee employee = unit.employees().findById(employeeId)
@@ -200,6 +218,18 @@ public class RentalService {
      * the rental has a return date.
      */
     public RentalItem returnItem(User actor, int rentalItemId) {
+        return returnItem(actor, rentalItemId, false);
+    }
+
+    /**
+     * Marks one item as returned; with {@code damaged} the returned copy is
+     * also marked Damaged so it cannot be rented again until it is repaired
+     * (only staff, i.e. an administrator, can record damage).
+     */
+    public RentalItem returnItem(User actor, int rentalItemId, boolean damaged) {
+        if (damaged) {
+            Authorization.requireAdmin(actor, "record a damaged copy");
+        }
         try (UnitOfWork unit = factory.createUnit()) {
             Rental rental = null;
             RentalItem target = null;
@@ -224,6 +254,11 @@ public class RentalService {
             }
             LocalDate returnDate = LocalDate.now(clock);
             unit.rentals().markItemReturned(rentalItemId, returnDate);
+            if (damaged) {
+                MovieCopy copy = target.copy();
+                unit.copies().update(new MovieCopy(copy.id(), copy.movie(), copy.branch(),
+                        copy.format(), CopyCondition.DAMAGED));
+            }
             boolean allReturned = rental.items().stream()
                     .allMatch(item -> item.id() == rentalItemId || item.isReturned());
             if (allReturned) {

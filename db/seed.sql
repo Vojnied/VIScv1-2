@@ -24,10 +24,21 @@ INSERT INTO Customer (first_name, last_name, phone) VALUES
 GO
 
 -- Demo accounts (plain text on purpose, school project).
--- admin has no customer; user is linked to customer 1 (Jan Novak).
-INSERT INTO AppUser (username, password, user_role, customer_id) VALUES
-(N'admin', N'admin', N'ADMIN', NULL),
-(N'user',  N'user',  N'USER',  1);
+-- admin has no employee (picks one for each rental); user is linked to
+-- customer 1 (Jan Novak). userN / user is the account of customer N and
+-- adminN / admin the account of employee N (same rows as db/accounts.sql
+-- creates on an existing database).
+INSERT INTO AppUser (username, password, user_role, customer_id, employee_id) VALUES
+(N'admin',  N'admin', N'ADMIN', NULL, NULL),
+(N'user',   N'user',  N'USER',  1,    NULL),
+(N'user1',  N'user',  N'USER',  1,    NULL),
+(N'user2',  N'user',  N'USER',  2,    NULL),
+(N'user3',  N'user',  N'USER',  3,    NULL),
+(N'user4',  N'user',  N'USER',  4,    NULL),
+(N'admin1', N'admin', N'ADMIN', NULL, 1),
+(N'admin2', N'admin', N'ADMIN', NULL, 2),
+(N'admin3', N'admin', N'ADMIN', NULL, 3),
+(N'admin4', N'admin', N'ADMIN', NULL, 4);
 GO
 
 INSERT INTO Movie (title, release_year, duration_minutes) VALUES

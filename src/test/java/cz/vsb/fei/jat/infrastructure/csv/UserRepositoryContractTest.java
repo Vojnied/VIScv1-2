@@ -34,7 +34,7 @@ class UserRepositoryContractTest {
         try (UnitOfWork unit = factory.createUnit()) {
             List<User> users = unit.users().findAll();
 
-            assertEquals(2, users.size());
+            assertEquals(10, users.size());
             assertEquals(UserRole.ADMIN, users.get(0).role());
             assertEquals("admin", users.get(0).username());
             assertEquals(UserRole.USER, users.get(1).role());
@@ -65,7 +65,7 @@ class UserRepositoryContractTest {
             unit.commit();
         }
 
-        assertEquals(3, saved.id());
+        assertEquals(11, saved.id());
         try (UnitOfWork unit = factory.createUnit()) {
             User loaded = unit.users().findByUsername("new").orElseThrow();
             assertEquals(saved, loaded);
@@ -80,8 +80,24 @@ class UserRepositoryContractTest {
         }
 
         try (UnitOfWork unit = factory.createUnit()) {
-            assertEquals(2, unit.users().findAll().size());
+            assertEquals(10, unit.users().findAll().size());
             assertTrue(unit.users().findByUsername("ghost").isEmpty());
+        }
+    }
+
+    @Test
+    void readsEmployeeLinkOfAdminAccountsAndUpdatesPasswords() {
+        try (UnitOfWork unit = factory.createUnit()) {
+            User admin3 = unit.users().findByUsername("admin3").orElseThrow();
+            assertEquals(UserRole.ADMIN, admin3.role());
+            assertEquals(3, admin3.employeeId());
+            assertEquals(null, unit.users().findByUsername("admin").orElseThrow().employeeId());
+            assertEquals(4, unit.users().findByUsername("user4").orElseThrow().customerId());
+            unit.users().updatePassword(admin3.id(), "changed");
+            unit.commit();
+        }
+        try (UnitOfWork unit = factory.createUnit()) {
+            assertEquals("changed", unit.users().findByUsername("admin3").orElseThrow().password());
         }
     }
 }

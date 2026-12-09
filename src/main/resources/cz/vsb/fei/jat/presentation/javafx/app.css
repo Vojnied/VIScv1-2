@@ -89,6 +89,7 @@
     -fx-spacing: 10;
 }
 .user-card .user-name { -fx-text-fill: white; -fx-font-weight: bold; }
+.user-card .user-sub { -fx-text-fill: #a5b4fc; -fx-font-size: 11px; }
 .avatar {
     -fx-background-color: #6366f1;
     -fx-background-radius: 18;
@@ -357,3 +358,49 @@
 
 /* icons inside muted / empty-state containers */
 .muted .icon { -fx-fill: #cbd5e1; }
+
+.button.small { -fx-padding: 3 10; -fx-font-size: 12px; }
+.copy-row-editable { -fx-cursor: hand; }
+.copy-row-editable:hover { -fx-background-color: #eef2ff; }
+
+/* ---------- charts and meters ---------- */
+
+.chart { -fx-padding: 4 0 0 0; }
+.chart-plot-background { -fx-background-color: transparent; }
+.chart-horizontal-grid-lines, .chart-vertical-grid-lines { -fx-stroke: #eef0f4; }
+.chart-alternative-row-fill, .chart-alternative-column-fill { -fx-fill: transparent; }
+.chart-horizontal-zero-line, .chart-vertical-zero-line { -fx-stroke: #d1d5db; }
+.axis { -fx-tick-label-fill: #6b7280; -fx-font-size: 11px; }
+.axis-label { -fx-text-fill: #6b7280; }
+.axis-tick-mark, .axis-minor-tick-mark { -fx-stroke: transparent; }
+.chart-bar {
+    -fx-bar-fill: #6366f1;
+    -fx-background-color: #6366f1;
+    -fx-background-radius: 4 4 0 0;
+}
+.chart-bar:hover { -fx-background-color: #4f46e5; }
+.hbar-chart .chart-bar { -fx-background-radius: 0 4 4 0; }
+
+.meter { -fx-pref-height: 8; -fx-min-height: 8; -fx-max-height: 8; }
+.meter > .track {
+    -fx-background-color: #eef2ff;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+}
+.meter > .bar {
+    -fx-background-color: #6366f1;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-padding: 4;
+}
+
+.date-picker { -fx-pref-width: 140; }
+.date-picker > .text-field { -fx-border-color: transparent; -fx-background-color: transparent; }
+.date-picker {
+    -fx-background-color: white;
+    -fx-background-insets: 0;
+    -fx-background-radius: 8;
+    -fx-border-color: #d1d5db;
+    -fx-border-radius: 8;
+}
+.date-picker > .arrow-button { -fx-background-color: transparent; -fx-padding: 0 10 0 4; }

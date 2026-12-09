@@ -12,4 +12,7 @@ public interface CustomerRepository {
     List<Customer> findAll();
 
     Customer insert(Customer customer);
+
+    /** Rewrites name and phone of an existing customer. */
+    void update(Customer customer);
 }

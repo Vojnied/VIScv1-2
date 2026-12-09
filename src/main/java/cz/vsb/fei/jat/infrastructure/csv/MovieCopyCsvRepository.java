@@ -150,4 +150,24 @@ public class MovieCopyCsvRepository implements MovieCopyRepository {
         }
         return result;
     }
+
+    @Override
+    public void update(MovieCopy copy) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(r -> CsvLoader.integer(r, "copy_id") == copy.id())
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Copy " + copy.id() + " does not exist"));
+        row.put("branch_id", String.valueOf(copy.branch().id()));
+        row.put("copy_condition", copy.condition().dbValue());
+        unit.replace(TABLE, rows);
+        identityMap.remove(MovieCopy.class, copy.id());
+        invalidateRentals();
+    }
+
+    /** Aggregates built from the changed row must be rebuilt on the next read. */
+    private void invalidateRentals() {
+        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    }
 }

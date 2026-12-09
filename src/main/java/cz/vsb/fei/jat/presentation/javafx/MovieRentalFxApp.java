@@ -5,6 +5,7 @@ import cz.vsb.fei.jat.service.AuthService;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
+import cz.vsb.fei.jat.service.ReportService;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,16 +41,18 @@ public class MovieRentalFxApp extends Application {
     private static CatalogService catalogService;
     private static CustomerService customerService;
     private static RentalService rentalService;
+    private static ReportService reportService;
 
     private Stage stage;
 
     public static void bootstrap(String label, AuthService auth, CatalogService catalog,
-            CustomerService customers, RentalService rentals) {
+            CustomerService customers, RentalService rentals, ReportService reports) {
         storageLabel = label;
         authService = auth;
         catalogService = catalog;
         customerService = customers;
         rentalService = rentals;
+        reportService = reports;
     }
 
     @Override
@@ -86,6 +89,11 @@ public class MovieRentalFxApp extends Application {
 
         Map<ToggleButton, View> pages = new LinkedHashMap<>();
         List<View> views = new ArrayList<>();
+        if (user.isAdmin()) {
+            DashboardView dashboard = new DashboardView(reportService, user);
+            pages.put(navButton("Dashboard", Ui.Icons.DASHBOARD), dashboard);
+            views.add(dashboard);
+        }
         MoviesView movies = new MoviesView(catalogService, customerService, rentalService, user);
         pages.put(navButton("Catalog", Ui.Icons.MOVIE), movies);
         views.add(movies);
@@ -99,6 +107,14 @@ public class MovieRentalFxApp extends Application {
                 catalogService, user);
         pages.put(navButton(user.isAdmin() ? "Rentals" : "My rentals", Ui.Icons.RECEIPT), rentals);
         views.add(rentals);
+        if (user.isAdmin()) {
+            ReportsView reports = new ReportsView(reportService, user);
+            pages.put(navButton("Reports", Ui.Icons.CHART), reports);
+            views.add(reports);
+        }
+        ProfileView profile = new ProfileView(authService, customerService, rentalService, user);
+        pages.put(navButton(user.isAdmin() ? "Account" : "My profile", Ui.Icons.PERSON), profile);
+        views.add(profile);
 
         Runnable refreshAll = () -> views.forEach(view -> FxError.run(view::refresh));
         views.forEach(view -> view.setOnChange(refreshAll));
@@ -144,7 +160,14 @@ public class MovieRentalFxApp extends Application {
         Label avatar = Ui.label(user.username().substring(0, 1).toUpperCase(), "avatar");
         Label name = Ui.label(user.username(), "user-name");
         Label role = Ui.pill(user.isAdmin() ? "Admin" : "Customer", "info");
+        Tooltip.install(role, new Tooltip(user.isAdmin()
+                ? rentalService.employeeOf(user).map(e -> "Works as " + e.firstName() + " "
+                        + e.lastName() + " (" + e.branch().name() + ")")
+                        .orElse("Administrator, not linked to an employee")
+                : "Customer account"));
         VBox who = new VBox(3, name, role);
+        rentalService.employeeOf(user).ifPresent(employee ->
+                who.getChildren().add(Ui.label(employee.branch().name(), "user-sub")));
         Button logout = new Button();
         logout.setGraphic(Ui.icon(Ui.Icons.LOGOUT, 18));
         logout.getStyleClass().setAll("icon-button");

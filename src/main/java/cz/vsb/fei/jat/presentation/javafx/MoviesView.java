@@ -291,6 +291,12 @@ class MoviesView implements View {
             Label price = Ui.label(Ui.money(PriceList.priceFor(status.copy().format())), "muted");
             HBox row = new HBox(8, format, where, Ui.spacer(), price, Ui.copyPill(status));
             row.getStyleClass().add("copy-row");
+            if (actor.isAdmin()) {
+                row.getStyleClass().add("copy-row-editable");
+                javafx.scene.control.Tooltip.install(row,
+                        new javafx.scene.control.Tooltip("Click to move, repair or retire this copy"));
+                row.setOnMouseClicked(e -> editCopy(summary, status));
+            }
             copies.getChildren().add(row);
         }
 
@@ -303,14 +309,77 @@ class MoviesView implements View {
                 ? "All copies are rented out or unavailable right now."
                 : "Rental period is 7 days.", "hint");
 
+        Node copiesHeader = Ui.section("Copies");
+        if (actor.isAdmin()) {
+            Button addCopy = new Button("Add copy", Ui.icon(Ui.Icons.ADD, 14));
+            addCopy.getStyleClass().add("small");
+            addCopy.setOnAction(e -> editCopy(summary, null));
+            HBox box = new HBox(8, copiesHeader, Ui.spacer(), addCopy);
+            box.setAlignment(Pos.CENTER_LEFT);
+            copiesHeader = box;
+        }
+
         detail.getChildren().addAll(
                 Ui.poster(movie.id(), movie.title(), 150, true),
                 title,
                 Ui.label(meta(movie), "muted"),
-                genreChips,
+                genreChips);
+        if (actor.isAdmin()) {
+            Button edit = new Button("Edit", Ui.icon(Ui.Icons.EDIT, 14));
+            edit.setOnAction(e -> editMovie(summary));
+            Button delete = new Button("Delete", Ui.icon(Ui.Icons.DELETE, 14));
+            delete.getStyleClass().add("danger");
+            delete.setOnAction(e -> deleteMovie(summary));
+            detail.getChildren().add(new HBox(8, edit, delete));
+        }
+        detail.getChildren().addAll(
                 Ui.section("Cast"), cast,
-                Ui.section("Copies"), copies,
+                copiesHeader, copies,
                 rent, rentHint);
+    }
+
+    private void editMovie(MovieSummary summary) {
+        new MovieDialog(catalog, actor, summary).showAndWait().ifPresent(saved -> {
+            notifyChange();
+            Ui.toast("\u201c" + saved.movie().title() + "\u201d saved");
+        });
+    }
+
+    private void deleteMovie(MovieSummary summary) {
+        String title = summary.movie().title();
+        boolean confirmed = FxError.confirm("Delete \u201c" + title + "\u201d?",
+                "The movie, its cast and genres are removed from the catalog. Only a movie "
+                        + "without copies can be deleted; retire the copies of an older movie instead.",
+                "Delete movie");
+        if (!confirmed) {
+            return;
+        }
+        Boolean deleted = FxError.call(() -> {
+            catalog.deleteMovie(actor, summary.movie().id());
+            return Boolean.TRUE;
+        });
+        if (deleted != null) {
+            selectedId = null;
+            notifyChange();
+            Ui.toast("\u201c" + title + "\u201d deleted");
+        }
+    }
+
+    /** Edits a copy, or adds a new copy of the movie when {@code status} is null. */
+    private void editCopy(MovieSummary summary, CopyStatus status) {
+        List<cz.vsb.fei.jat.domain.RentalBranch> branches = FxError.call(rentals::listBranches);
+        if (branches == null) {
+            return;
+        }
+        new CopyDialog(catalog, actor, branches, summary.movie(), status).showAndWait()
+                .ifPresent(copy -> {
+                    notifyChange();
+                    Ui.toast(status == null
+                            ? "Copy #" + copy.id() + " added (" + copy.format().dbValue() + ", "
+                            + copy.branch().name() + ")"
+                            : "Copy #" + copy.id() + " saved \u00b7 " + copy.condition().dbValue()
+                            + ", " + copy.branch().name());
+                });
     }
 
     private void rent(MovieSummary summary) {
@@ -325,7 +394,7 @@ class MoviesView implements View {
     }
 
     private void addMovie() {
-        AddMovieDialog dialog = new AddMovieDialog(catalog, actor);
+        MovieDialog dialog = new MovieDialog(catalog, actor, null);
         dialog.showAndWait().ifPresent(created -> {
             selectedId = created.movie().id();
             notifyChange();

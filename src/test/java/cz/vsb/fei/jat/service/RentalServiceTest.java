@@ -209,4 +209,31 @@ class RentalServiceTest {
         assertEquals(2, service.listBranches().size());
         assertEquals(LocalDate.of(2026, 10, 1), service.today());
     }
+
+    @Test
+    void linkedAdministratorRentsAsTheirOwnEmployee() {
+        Rental rental = service.rent(TestUsers.employeeAdmin(3), 2, 3, List.of(5));
+        assertEquals(3, rental.employee().id());
+        assertEquals("Olomouc", rental.branch().name());
+
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.rent(TestUsers.employeeAdmin(3), 2, 1, List.of(2)));
+        assertEquals(3, service.employeeOf(TestUsers.employeeAdmin(3)).orElseThrow().id());
+        assertTrue(service.employeeOf(TestUsers.ADMIN).isEmpty());
+    }
+
+    @Test
+    void returningADamagedCopyTakesItOutOfCirculation() {
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.returnItem(TestUsers.user(1), 1, true));
+
+        service.returnItem(TestUsers.ADMIN, 1, true);
+
+        assertTrue(!copyAvailable(1));
+        try (UnitOfWork unit = factory.createUnit()) {
+            assertEquals(cz.vsb.fei.jat.domain.CopyCondition.DAMAGED,
+                    unit.copies().findById(1).orElseThrow().condition());
+            assertEquals(RentalStatus.COMPLETED, unit.rentals().findById(1).orElseThrow().status());
+        }
+    }
 }

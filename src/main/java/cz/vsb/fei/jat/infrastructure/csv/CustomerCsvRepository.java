@@ -67,4 +67,26 @@ public class CustomerCsvRepository implements CustomerRepository {
                 CsvLoader.required(row, "last_name"),
                 CsvLoader.text(row, "phone")));
     }
+
+    @Override
+    public void update(Customer customer) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(r -> CsvLoader.integer(r, "customer_id") == customer.id())
+                .findFirst()
+                .orElseThrow(() -> new cz.vsb.fei.jat.domain.NotFoundException(
+                        "Customer " + customer.id() + " does not exist"));
+        row.put("first_name", customer.firstName());
+        row.put("last_name", customer.lastName());
+        row.put("phone", customer.phone());
+        unit.replace(TABLE, rows);
+        identityMap.remove(Customer.class, customer.id());
+        invalidateRentals();
+    }
+
+    /** Aggregates built from the changed row must be rebuilt on the next read. */
+    private void invalidateRentals() {
+        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    }
 }

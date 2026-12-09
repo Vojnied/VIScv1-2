@@ -77,6 +77,32 @@ public class AuthService {
         }
     }
 
+    /**
+     * Changes the password of the signed-in account after checking the
+     * current one; returns the account with the new password.
+     */
+    public User changePassword(User actor, String currentPassword, String newPassword) {
+        if (actor == null) {
+            throw new AuthenticationException("Sign in first");
+        }
+        if (newPassword == null || newPassword.isBlank()) {
+            throw new BusinessRuleException("The new password must not be blank");
+        }
+        try (UnitOfWork unit = factory.createUnit()) {
+            User stored = unit.users().findById(actor.id())
+                    .orElseThrow(() -> new AuthenticationException("The account no longer exists"));
+            if (!stored.password().equals(currentPassword)) {
+                throw new AuthenticationException("The current password is not correct");
+            }
+            if (stored.password().equals(newPassword)) {
+                throw new BusinessRuleException("The new password must differ from the current one");
+            }
+            unit.users().updatePassword(stored.id(), newPassword);
+            unit.commit();
+            return stored.withPassword(newPassword);
+        }
+    }
+
     static String normalizeUsername(String username) {
         return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
     }

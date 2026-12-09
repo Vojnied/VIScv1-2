@@ -66,7 +66,9 @@ java "-Dstdout.encoding=UTF-8" -cp "target\classes;$(Get-Content cp.txt)" cz.vsb
 The UTF-8 flag keeps non-ASCII output readable. The application also wraps
 `System.out` in a UTF-8 `PrintStream`; on legacy consoles run `chcp 65001`
 first if needed. The console starts with a login/register menu; the demo
-accounts are `admin/admin` (ADMIN) and `user/user` (USER, customer 1).
+accounts are `admin/admin` (ADMIN) and `user/user` (USER, customer 1); see
+[Authentication and roles](#authentication-and-roles) for the per-customer and
+per-employee accounts.
 
 ## JavaFX UI
 
@@ -91,21 +93,38 @@ The window starts with a sign-in page (with a "Create an account" link for
 self-registration). After signing in, a sidebar shows the pages the role may
 use and the signed-in account with a log-out button:
 
+- **Dashboard** (ADMIN, start page) - tiles for revenue and rentals this
+  month, active rentals, overdue items, customers and available copies; a
+  bar chart of revenue in the last six months, the most rented movies, the
+  list of overdue items with the customer's phone, and rented items by format
+  and branch (`ReportService.dashboard`).
 - **Catalog** (both roles) - movie cards with a placeholder poster, genres and
   the number of available copies; full-text search over titles and cast,
   filters by genre, format, branch and "available only". The detail panel
   lists genres, cast and every copy with its state (Available / Rented /
   Damaged / Retired) and price, and has a "Rent this movie" shortcut. ADMIN
-  adds movies in a dialog where genres are chips and the cast is a searchable
-  checklist (no ids are typed).
+  adds, edits and deletes movies in a dialog where genres are chips and the
+  cast is a searchable checklist (no ids are typed); new genres and actors can
+  be created right in the dialog. ADMIN also adds copies (format, branch) and
+  edits a copy's branch and condition (Good / Damaged / Retired) by clicking
+  it. A movie that still has copies cannot be deleted.
 - **Customers** (ADMIN only) - searchable customer list, registration form
   (optionally followed directly by a rental), and "New rental" / "History"
   for the selected customer (double-click a row to rent).
 - **Rentals** / **My rentals** - summary tiles (active rentals, items out,
   overdue items, value), search and an "overdue only" filter; overdue rentals
   and items are highlighted. Items of the selected rental can be returned and
-  the rental can be cancelled (with a confirmation).
-- **New rental** dialog - ADMIN picks the customer and the employee; a USER
+  the rental can be cancelled (with a confirmation). When ADMIN returns an
+  item, the dialog asks whether the copy came back damaged; a damaged copy is
+  set to `Damaged` and leaves circulation.
+- **Reports** (ADMIN) - rented items and revenue of a date range (presets:
+  this month, last month, last 30 days, this year, all time) grouped by movie,
+  customer, employee and branch, with an **Export CSV** button that saves the
+  report through a file chooser (`ReportService.report` / `toCsv`).
+- **Account** / **My profile** - account card and password change; a USER
+  also edits their own name and phone.
+- **New rental** dialog - ADMIN picks the customer and the employee (an
+  ADMIN linked to an employee always rents as that employee); a USER
   only picks the pick-up branch, sees the copies stored there and the
   rental is processed by that branch's staff (`RentalService.rentAtBranch`).
   The dialog shows the number of copies, the total price and the due date.
@@ -153,7 +172,14 @@ committed.
 
    ```sh
    sqlcmd -S localhost -U sa -d MovieRental -i db/auth.sql
+   sqlcmd -S localhost -U sa -d MovieRental -i db/accounts.sql
    ```
+
+   `accounts.sql` is idempotent: it adds the `AppUser.employee_id` column (with
+   its foreign key and check constraint) if it is missing and creates a
+   `user<customer_id>` / `user` account for every customer and an
+   `admin<employee_id>` / `admin` account for every employee that has none yet.
+   It can be run again after adding customers or employees.
 
 3. Set `storage=sql` and the `db.*` values in `config.properties`.
 4. Run the application.
@@ -260,14 +286,24 @@ Both UIs start with login/register. Accounts are stored in `AppUser` (SQL) or
 `User.csv` (CSV); the password is plain text on purpose (school project, not a
 real authentication system). Demo accounts:
 
-| username | password | role | customer |
+| username | password | role | linked to |
 | --- | --- | --- | --- |
-| `admin` | `admin` | ADMIN | - |
-| `user` | `user` | USER | 1 (Jan Novak) |
+| `admin` | `admin` | ADMIN | - (not linked to an employee) |
+| `admin1` .. `admin4` | `admin` | ADMIN | employee 1 .. 4 |
+| `user` | `user` | USER | customer 1 (Jan Novak) |
+| `user1` .. `user4` | `user` | USER | customer 1 .. 4 |
+
+There are two roles only. A USER account is linked to a customer
+(`customer_id`), an ADMIN account may be linked to an employee
+(`employee_id`, the one column added to the original schema; a check
+constraint keeps USER rows without an employee and ADMIN rows without a
+customer). A linked ADMIN represents that employee: their rentals are always
+processed by them and the sidebar shows their branch. The unlinked `admin`
+picks the employee in the rental dialog.
 
 Self-registration creates a USER account and its `Customer` row in one unit of
 work, so a new user immediately has a customer id to rent for. ADMIN accounts
-are seeded only, not creatable from the UI.
+are seeded (or created by `db/accounts.sql`), not creatable from the UI.
 
 | action | USER | ADMIN |
 | --- | --- | --- |
@@ -278,7 +314,12 @@ are seeded only, not creatable from the UI.
 | active rentals | own only | all |
 | rental history | own only | any customer |
 | return item / cancel rental | own rentals only | any rental |
-| add movie | no | yes |
+| add / edit / delete movie, add actor or genre | no | yes |
+| add copy, change copy branch or condition | no | yes |
+| return a copy as damaged | no | yes |
+| dashboard, reports, CSV export | no | yes |
+| edit customer details | own only | any customer |
+| change own password | yes | yes |
 | self-register an account | yes (pre-login) | n/a |
 
 The checks live in the services (`service.Authorization`); the console and the
@@ -332,6 +373,14 @@ Business rules:
   `domain.PriceList`: DVD 3.50, Blu-ray 4.50, VHS 2.00.
 - Returning the last open item completes the rental; a rental with several
   items stays active until all of them are returned.
+- A movie can be deleted only when it has no copies (its cast and genre links
+  are removed with it). Actor names and genre names must not be blank; genre
+  names are unique (case-insensitive).
+- A copy that is rented out cannot be moved or have its condition changed
+  until it is returned.
+- Reports and the dashboard bill every item row that still exists: items of
+  cancelled rentals are deleted when the rental is cancelled, so they are not
+  counted. The revenue of a month is the price of the items rented in it.
 - Cancelling is allowed only for an active rental. Open item rows are deleted
   and the rental is marked `Cancelled`. Returned rows, if any, are kept for
   history. Deleting the open rows is what frees the copies again, because the
@@ -357,7 +406,7 @@ The SQL seed and the CSV files contain the same data:
 | RentalBranch | 2 (Ostrava, Olomouc) |
 | Employee | 4 |
 | Customer | 4 |
-| AppUser | 2 (admin, user) |
+| AppUser | 10 (admin, user, user1-4, admin1-4) |
 | Movie | 5 |
 | Actor | 10 |
 | Genre | 6 |
@@ -380,10 +429,16 @@ check for the cartesian-product de-duplication in the movie detail query.
 - `IdentityMapTest`, `IdentityMapCsvTest` - identity-map semantics (canonical
   instance per type and id, insert registration, invalidation) and the per-unit
   scope on the CSV backend.
-- `AuthServiceTest` - login success/failure, duplicate username, and atomic
-  customer+user registration.
+- `AuthServiceTest` - login success/failure, duplicate username, atomic
+  customer+user registration, the seeded per-customer/per-employee accounts and
+  password change.
+- `ReportServiceTest` - dashboard figures (month revenue, active rentals,
+  available copies, top movies, overdue items) and the period report with
+  its CSV export, with a fixed `Clock`.
 - `CatalogServiceTest`, `CustomerServiceTest`, `RentalServiceTest` - business
-  rules with a fixed `Clock`, including the catalog read model
+  rules with a fixed `Clock`, including movie edit/delete, copy management,
+  new actors/genres, customer edit, damaged returns, an employee-linked admin,
+  the catalog read model
   (`listCatalog`), self-service rental at a branch, and role/ownership checks: a USER sees only
   their own rentals and cannot rent/return/cancel for someone else, add movies
   or list customers.
@@ -408,7 +463,6 @@ check for the cartesian-product de-duplication in the movie detail query.
   synchronously on the FX thread (fine at this data scale), and the UI itself
   has no automated tests.
 - Authentication is deliberately minimal: passwords are stored and compared in
-  plain text, there is no password change, account deletion or admin account
-  creation screen, and the login session lives only in memory until the
+  plain text, there is no account deletion or admin account creation screen, and the login session lives only in memory until the
   application closes.
 - The SQL scripts use `GO`, so they must be run with `sqlcmd` or SSMS.

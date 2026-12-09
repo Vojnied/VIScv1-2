@@ -21,4 +21,7 @@ public interface MovieCopyRepository {
     List<MovieCopy> findAvailableByMovie(int movieId);
 
     boolean isAvailable(int copyId);
+
+    /** Rewrites the branch and the condition of an existing copy. */
+    void update(MovieCopy copy);
 }

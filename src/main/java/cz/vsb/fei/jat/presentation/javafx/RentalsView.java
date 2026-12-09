@@ -224,17 +224,55 @@ class RentalsView implements View {
         if (rental == null || selected == null) {
             return;
         }
-        RentalItem returned = FxError.call(() -> rentalService.returnItem(actor, selected.id()));
+        boolean damaged = false;
+        if (actor.isAdmin()) {
+            java.util.Optional<Boolean> answer = askCondition(selected);
+            if (answer.isEmpty()) {
+                return;
+            }
+            damaged = answer.get();
+        }
+        boolean markDamaged = damaged;
+        RentalItem returned = FxError.call(() ->
+                rentalService.returnItem(actor, selected.id(), markDamaged));
         if (returned == null) {
             return;
         }
         long stillOpen = rental.items().stream()
                 .filter(i -> !i.isReturned() && i.id() != selected.id()).count();
         afterMutation();
+        if (markDamaged) {
+            Ui.toast("\u201c" + selected.copy().movie().title() + "\u201d returned \u00b7 copy #"
+                    + selected.copy().id() + " marked Damaged");
+            return;
+        }
         Ui.toast(stillOpen == 0
                 ? "\u201c" + selected.copy().movie().title() + "\u201d returned \u00b7 rental #"
                 + rental.id() + " completed"
                 : "\u201c" + selected.copy().movie().title() + "\u201d returned");
+    }
+
+    /**
+     * Staff check of the returned copy: empty when the return was cancelled,
+     * otherwise whether the copy came back damaged.
+     */
+    private java.util.Optional<Boolean> askCondition(RentalItem item) {
+        javafx.scene.control.Dialog<Boolean> dialog = Ui.prepare(new javafx.scene.control.Dialog<>());
+        dialog.setTitle("Return item");
+        dialog.setHeaderText("Return \u201c" + item.copy().movie().title() + "\u201d ("
+                + item.copy().format().dbValue() + ", copy #" + item.copy().id() + ")");
+        CheckBox damaged = new CheckBox("The copy is damaged");
+        Label hint = Ui.label("A damaged copy is taken out of circulation until it is repaired"
+                + " in the catalog.", "hint");
+        hint.setWrapText(true);
+        VBox content = new VBox(10, Ui.itemStatusPill(item, today), damaged, hint);
+        content.setPrefWidth(380);
+        dialog.getDialogPane().setContent(content);
+        javafx.scene.control.ButtonType ok = new javafx.scene.control.ButtonType("Return item",
+                javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(ok, javafx.scene.control.ButtonType.CANCEL);
+        dialog.setResultConverter(button -> button == ok ? damaged.isSelected() : null);
+        return dialog.showAndWait();
     }
 
     private void cancelSelected() {
@@ -287,52 +325,27 @@ class RentalsView implements View {
         return tile;
     }
 
-    private static <S> TableColumn<S, String> textColumn(String title, double width,
-                                                          Function<S, String> value) {
-        TableColumn<S, String> column = new TableColumn<>(title);
-        column.setCellValueFactory(row -> new SimpleStringProperty(value.apply(row.getValue())));
-        column.setPrefWidth(width);
-        column.setMinWidth(Math.min(width, 100));
-        return column;
-    }
-
-    private static <S> TableColumn<S, S> nodeColumn(String title, double width,
-                                                    Function<S, Node> graphic) {
-        TableColumn<S, S> column = new TableColumn<>(title);
-        column.setCellValueFactory(row -> new SimpleObjectProperty<>(row.getValue()));
-        column.setCellFactory(col -> new TableCell<>() {
-            @Override
-            protected void updateItem(S item, boolean empty) {
-                super.updateItem(item, empty);
-                setGraphic(empty || item == null ? null : graphic.apply(item));
-            }
-        });
-        column.setPrefWidth(width);
-        column.setMinWidth(width);
-        return column;
-    }
-
     private void buildRentalColumns() {
         List<TableColumn<Rental, ?>> columns = new ArrayList<>();
-        columns.add(textColumn("#", 55, r -> String.valueOf(r.id())));
+        columns.add(Columns.text("#", 55, r -> String.valueOf(r.id())));
         if (actor.isAdmin()) {
-            columns.add(textColumn("Customer", 190, r -> Ui.customerText(r.customer())));
+            columns.add(Columns.text("Customer", 190, r -> Ui.customerText(r.customer())));
         }
-        columns.add(textColumn("Rented", 100, r -> String.valueOf(r.rentalDate())));
-        columns.add(textColumn("Movies", 240, r -> r.items().stream()
+        columns.add(Columns.text("Rented", 100, r -> String.valueOf(r.rentalDate())));
+        columns.add(Columns.text("Movies", 240, r -> r.items().stream()
                 .map(i -> i.copy().movie().title())
                 .reduce((a, b) -> a + ", " + b).orElse("\u2014")));
-        columns.add(textColumn("Items", 80, r -> {
+        columns.add(Columns.text("Items", 80, r -> {
             long open = r.items().stream().filter(i -> !i.isReturned()).count();
             return open + " / " + r.items().size() + " out";
         }));
-        columns.add(textColumn("Next due", 100, r -> {
+        columns.add(Columns.text("Next due", 100, r -> {
             LocalDate due = nextDue(r);
             return due.equals(LocalDate.MAX) ? "\u2014" : String.valueOf(due);
         }));
-        columns.add(textColumn("Branch", 100, r -> r.branch().name()));
-        columns.add(textColumn("Total", 80, r -> Ui.money(r.totalPrice())));
-        columns.add(nodeColumn("Status", 100, r -> Ui.rentalStatusPill(r.status(), isOverdue(r))));
+        columns.add(Columns.text("Branch", 100, r -> r.branch().name()));
+        columns.add(Columns.text("Total", 80, r -> Ui.money(r.totalPrice())));
+        columns.add(Columns.node("Status", 100, r -> Ui.rentalStatusPill(r.status(), isOverdue(r))));
         rentalsTable.getColumns().setAll(columns);
         rentalsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         rentalsTable.setPlaceholder(new Label(actor.isAdmin()
@@ -348,13 +361,13 @@ class RentalsView implements View {
 
     private void buildItemColumns() {
         List<TableColumn<RentalItem, ?>> columns = new ArrayList<>();
-        columns.add(textColumn("Item", 60, i -> String.valueOf(i.id())));
-        columns.add(textColumn("Movie", 260, i -> i.copy().movie().title()));
-        columns.add(textColumn("Copy", 160, i -> i.copy().format().dbValue() + "  \u00b7  #"
+        columns.add(Columns.text("Item", 60, i -> String.valueOf(i.id())));
+        columns.add(Columns.text("Movie", 260, i -> i.copy().movie().title()));
+        columns.add(Columns.text("Copy", 160, i -> i.copy().format().dbValue() + "  \u00b7  #"
                 + i.copy().id() + " " + i.copy().branch().name()));
-        columns.add(textColumn("Price", 70, i -> Ui.money(i.price())));
-        columns.add(textColumn("Due", 100, i -> String.valueOf(i.dueDate())));
-        columns.add(nodeColumn("Status", 160, i -> Ui.itemStatusPill(i, today)));
+        columns.add(Columns.text("Price", 70, i -> Ui.money(i.price())));
+        columns.add(Columns.text("Due", 100, i -> String.valueOf(i.dueDate())));
+        columns.add(Columns.node("Status", 160, i -> Ui.itemStatusPill(i, today)));
         itemsTable.getColumns().setAll(columns);
         itemsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         itemsTable.setRowFactory(tv -> new TableRow<>() {

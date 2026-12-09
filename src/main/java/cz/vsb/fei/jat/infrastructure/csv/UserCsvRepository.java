@@ -62,6 +62,8 @@ public class UserCsvRepository implements UserRepository {
         row.put("role", user.role().dbValue());
         row.put("customer_id", user.customerId() == null
                 ? null : String.valueOf(user.customerId()));
+        row.put("employee_id", user.employeeId() == null
+                ? null : String.valueOf(user.employeeId()));
         unit.stage(TABLE, row);
         return identityMap.register(User.class, id, user.withId(id));
     }
@@ -77,6 +79,20 @@ public class UserCsvRepository implements UserRepository {
                 CsvLoader.required(row, "username"),
                 CsvLoader.required(row, "password"),
                 UserRole.fromDb(CsvLoader.required(row, "role")),
-                CsvLoader.optionalInteger(row, "customer_id")));
+                CsvLoader.optionalInteger(row, "customer_id"),
+                CsvLoader.optionalInteger(row, "employee_id")));
+    }
+
+    @Override
+    public void updatePassword(int userId, String password) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(r -> CsvLoader.integer(r, "user_id") == userId)
+                .findFirst()
+                .orElseThrow(() -> new cz.vsb.fei.jat.domain.NotFoundException(
+                        "User " + userId + " does not exist"));
+        row.put("password", password);
+        unit.replace(TABLE, rows);
+        identityMap.remove(User.class, userId);
     }
 }

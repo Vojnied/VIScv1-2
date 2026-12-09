@@ -113,4 +113,65 @@ class CatalogServiceTest {
         List<String> genres = service.listGenres().stream().map(g -> g.name()).toList();
         assertEquals(List.of("Action", "Comedy", "Crime", "Drama", "Sci-Fi", "Thriller"), genres);
     }
+
+    @Test
+    void addsMovesRepairsAndRetiresCopies() {
+        cz.vsb.fei.jat.domain.MovieCopy added = service.addCopy(TestUsers.ADMIN, 5, 1,
+                cz.vsb.fei.jat.domain.Format.BLU_RAY);
+        assertEquals(10, added.id());
+        assertTrue(service.isCopyAvailable(10));
+
+        // copy 3 is damaged: repair it and move it to Ostrava
+        service.updateCopy(TestUsers.ADMIN, 3, 1, cz.vsb.fei.jat.domain.CopyCondition.GOOD);
+        assertTrue(service.isCopyAvailable(3));
+        assertEquals("Ostrava", service.getMovieSummary(1).copies().get(2).copy().branch().name());
+
+        // copy 1 is rented out and cannot be changed until it is returned
+        assertThrows(BusinessRuleException.class, () -> service.updateCopy(TestUsers.ADMIN, 1, 2,
+                cz.vsb.fei.jat.domain.CopyCondition.GOOD));
+        assertThrows(BusinessRuleException.class, () -> service.updateCopy(TestUsers.ADMIN, 1, 1,
+                cz.vsb.fei.jat.domain.CopyCondition.RETIRED));
+
+        service.updateCopy(TestUsers.ADMIN, 2, 1, cz.vsb.fei.jat.domain.CopyCondition.RETIRED);
+        assertEquals(1, service.listAvailableCopies(1).size()); // copy 3 only
+
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.addCopy(TestUsers.user(1), 5, 1, cz.vsb.fei.jat.domain.Format.DVD));
+        assertThrows(NotFoundException.class,
+                () -> service.addCopy(TestUsers.ADMIN, 5, 9, cz.vsb.fei.jat.domain.Format.DVD));
+    }
+
+    @Test
+    void editsMovieAndReplacesCastAndGenres() {
+        MovieDetail detail = service.updateMovie(TestUsers.ADMIN,
+                new Movie(1, "The Matrix (1999)", 1999, 136), List.of(3), List.of(2, 6));
+
+        assertEquals("The Matrix (1999)", detail.movie().title());
+        assertEquals(List.of(3), detail.actors().stream().map(a -> a.id()).toList());
+        assertEquals(List.of(2, 6), detail.genres().stream().map(g -> g.id()).sorted().toList());
+        assertThrows(BusinessRuleException.class, () -> service.updateMovie(TestUsers.ADMIN,
+                new Movie(1, " ", null, null), List.of(), List.of()));
+    }
+
+    @Test
+    void deletesOnlyMoviesWithoutCopies() {
+        assertThrows(BusinessRuleException.class, () -> service.deleteMovie(TestUsers.ADMIN, 1));
+
+        MovieDetail added = service.addMovie(TestUsers.ADMIN, new Movie(0, "Tenet", 2020, 150),
+                List.of(1), List.of(2));
+        service.deleteMovie(TestUsers.ADMIN, added.movie().id());
+
+        assertEquals(5, service.listMovies().size());
+        assertThrows(NotFoundException.class, () -> service.getMovieDetail(added.movie().id()));
+    }
+
+    @Test
+    void addsActorsAndUniqueGenres() {
+        assertEquals(11, service.addActor(TestUsers.ADMIN, "Zendaya", "Coleman").id());
+        assertEquals(7, service.addGenre(TestUsers.ADMIN, "Animation").id());
+        assertThrows(BusinessRuleException.class, () -> service.addGenre(TestUsers.ADMIN, "drama"));
+        assertThrows(BusinessRuleException.class, () -> service.addActor(TestUsers.ADMIN, "", "X"));
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.addGenre(TestUsers.user(1), "Western"));
+    }
 }

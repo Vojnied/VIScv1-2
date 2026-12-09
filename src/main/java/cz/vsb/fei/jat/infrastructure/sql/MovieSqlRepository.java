@@ -117,4 +117,43 @@ public class MovieSqlRepository implements MovieRepository {
         jdbc.update("INSERT INTO dbo.MovieGenre (movie_id, genre_id) VALUES (?, ?)",
                 new Object[]{movieId, genreId});
     }
+
+    @Override
+    public void update(Movie movie) {
+        int rows = jdbc.update("UPDATE dbo.Movie SET title = ?, release_year = ?, "
+                        + "duration_minutes = ? WHERE movie_id = ?",
+                new Object[]{movie.title(), movie.releaseYear(), movie.durationMinutes(),
+                        movie.id()});
+        if (rows == 0) {
+            throw new cz.vsb.fei.jat.domain.NotFoundException("Movie " + movie.id() + " does not exist");
+        }
+        invalidate(movie.id());
+    }
+
+    @Override
+    public void delete(int movieId) {
+        int rows = jdbc.update("DELETE FROM dbo.Movie WHERE movie_id = ?", new Object[]{movieId});
+        if (rows == 0) {
+            throw new cz.vsb.fei.jat.domain.NotFoundException("Movie " + movieId + " does not exist");
+        }
+        invalidate(movieId);
+    }
+
+    @Override
+    public void removeActors(int movieId) {
+        jdbc.update("DELETE FROM dbo.MovieActor WHERE movie_id = ?", new Object[]{movieId});
+    }
+
+    @Override
+    public void removeGenres(int movieId) {
+        jdbc.update("DELETE FROM dbo.MovieGenre WHERE movie_id = ?", new Object[]{movieId});
+    }
+
+    /** Copies and rentals embed the movie, so they are rebuilt on the next read. */
+    private void invalidate(int movieId) {
+        identityMap.remove(Movie.class, movieId);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.MovieCopy.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    }
 }

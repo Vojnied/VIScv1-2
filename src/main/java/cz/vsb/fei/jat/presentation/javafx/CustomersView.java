@@ -122,7 +122,16 @@ class CustomersView implements View {
         Button history = new Button("History", Ui.icon(Ui.Icons.HISTORY, 16));
         history.setOnAction(e -> new HistoryDialog(customers, rentals, actor,
                 table.getSelectionModel().getSelectedItem()).showAndWait());
-        HBox actions = new HBox(8, rent, history);
+        Button edit = new Button("Edit", Ui.icon(Ui.Icons.EDIT, 16));
+        edit.setOnAction(e -> {
+            Customer selected = table.getSelectionModel().getSelectedItem();
+            new CustomerDialog(customers, actor, selected).showAndWait().ifPresent(saved -> {
+                notifyChange();
+                select(saved.id());
+                Ui.toast("Customer " + Ui.fullName(saved) + " saved");
+            });
+        });
+        HBox actions = new HBox(8, rent, history, edit);
         actions.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, c) -> {

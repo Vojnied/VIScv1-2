@@ -47,4 +47,24 @@ public class CustomerSqlRepository implements CustomerRepository {
                 new Object[]{customer.firstName(), customer.lastName(), customer.phone()});
         return identityMap.register(Customer.class, id, customer.withId(id));
     }
+
+    @Override
+    public void update(Customer customer) {
+        int rows = jdbc.update("UPDATE dbo.Customer SET first_name = ?, last_name = ?, phone = ? "
+                        + "WHERE customer_id = ?",
+                new Object[]{customer.firstName(), customer.lastName(), customer.phone(),
+                        customer.id()});
+        if (rows == 0) {
+            throw new cz.vsb.fei.jat.domain.NotFoundException(
+                    "Customer " + customer.id() + " does not exist");
+        }
+        identityMap.remove(Customer.class, customer.id());
+        invalidateRentals();
+    }
+
+    /** Aggregates built from the changed row must be rebuilt on the next read. */
+    private void invalidateRentals() {
+        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
+        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    }
 }

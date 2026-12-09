@@ -40,6 +40,33 @@ public class CustomerService {
 
     public Customer registerCustomer(User actor, Customer customer) {
         Authorization.requireAdmin(actor, "register customers");
+        validate(customer);
+        try (UnitOfWork unit = factory.createUnit()) {
+            Customer saved = unit.customers().insert(customer);
+            unit.commit();
+            return saved;
+        }
+    }
+
+    /**
+     * Updates name and phone. A customer may edit their own profile, an
+     * administrator any customer.
+     */
+    public Customer updateCustomer(User actor, Customer customer) {
+        Authorization.requireSelfOrAdmin(actor, customer.id(),
+                "You can only edit your own profile");
+        validate(customer);
+        try (UnitOfWork unit = factory.createUnit()) {
+            if (unit.customers().findById(customer.id()).isEmpty()) {
+                throw new NotFoundException("Customer " + customer.id() + " does not exist");
+            }
+            unit.customers().update(customer);
+            unit.commit();
+            return customer;
+        }
+    }
+
+    private static void validate(Customer customer) {
         if (customer.firstName() == null || customer.firstName().isBlank()) {
             throw new BusinessRuleException("First name must not be blank");
         }
@@ -48,11 +75,6 @@ public class CustomerService {
         }
         if (customer.phone() != null && customer.phone().isBlank()) {
             throw new BusinessRuleException("Phone must be empty or a real number");
-        }
-        try (UnitOfWork unit = factory.createUnit()) {
-            Customer saved = unit.customers().insert(customer);
-            unit.commit();
-            return saved;
         }
     }
 }

@@ -8,6 +8,7 @@ import cz.vsb.fei.jat.service.AuthService;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
+import cz.vsb.fei.jat.service.ReportService;
 
 import javafx.application.Application;
 
@@ -29,7 +30,9 @@ public final class FxApp {
         CatalogService catalog = new CatalogService(factory);
         CustomerService customers = new CustomerService(factory);
         RentalService rentals = new RentalService(factory);
-        MovieRentalFxApp.bootstrap(config.storage().name(), auth, catalog, customers, rentals);
+        ReportService reports = new ReportService(factory);
+        MovieRentalFxApp.bootstrap(config.storage().name(), auth, catalog, customers, rentals,
+                reports);
         Application.launch(MovieRentalFxApp.class, args);
     }
 }

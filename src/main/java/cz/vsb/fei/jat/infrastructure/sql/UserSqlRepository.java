@@ -12,7 +12,8 @@ public class UserSqlRepository implements UserRepository {
 
     private static final String SELECT =
             "SELECT user_id AS u_id, username AS u_username, password AS u_password, "
-                    + "user_role AS u_user_role, customer_id AS u_customer_id "
+                    + "user_role AS u_user_role, customer_id AS u_customer_id, "
+                    + "employee_id AS u_employee_id "
                     + "FROM dbo.AppUser";
 
     private final Jdbc jdbc;
@@ -52,10 +53,20 @@ public class UserSqlRepository implements UserRepository {
     @Override
     public User insert(User user) {
         int id = jdbc.insertReturningKey(
-                "INSERT INTO dbo.AppUser (username, password, user_role, customer_id) "
-                        + "VALUES (?, ?, ?, ?)",
+                "INSERT INTO dbo.AppUser (username, password, user_role, customer_id, employee_id) "
+                        + "VALUES (?, ?, ?, ?, ?)",
                 new Object[]{user.username(), user.password(), user.role().dbValue(),
-                        user.customerId()});
+                        user.customerId(), user.employeeId()});
         return identityMap.register(User.class, id, user.withId(id));
+    }
+
+    @Override
+    public void updatePassword(int userId, String password) {
+        int rows = jdbc.update("UPDATE dbo.AppUser SET password = ? WHERE user_id = ?",
+                new Object[]{password, userId});
+        if (rows == 0) {
+            throw new cz.vsb.fei.jat.domain.NotFoundException("User " + userId + " does not exist");
+        }
+        identityMap.remove(User.class, userId);
     }
 }
