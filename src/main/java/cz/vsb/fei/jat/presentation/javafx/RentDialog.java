@@ -146,6 +146,10 @@ class RentDialog extends Dialog<Rental> {
         form.setPrefWidth(620);
         getDialogPane().setContent(form);
         getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
+
+        // Keep the Rental stored by the OK-button filter instead of letting
+        // JavaFX cast the clicked ButtonType to Rental.
+        setResultConverter(buttonType -> buttonType == ButtonType.OK ? getResult() : null);
     }
 
     private List<Customer> customerChoices(CustomerService customers) {

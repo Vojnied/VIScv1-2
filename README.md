@@ -14,8 +14,7 @@ implementation and of the UI.
 
 ## Requirements
 
-- JDK 21+ for the console UI (`maven.compiler.release=21`); the JavaFX UI
-  additionally needs JDK 24+ at runtime (bundled OpenJFX 26.0.2)
+- JDK 21+ for both UIs (`maven.compiler.release=21`, bundled OpenJFX 23)
 - Maven 3.9+ (the wrapper `mvnw` / `mvnw.cmd` is included)
 - SQL Server 2019+ only if you want the SQL backend
 - JavaFX UI runs on Windows out of the box (native libraries ship via the
@@ -95,8 +94,8 @@ cast/genres/copies; the add-movie form is ADMIN-only), **Customers** (ADMIN
 only: list, register form with an optional immediate rent), and **Rentals**
 (ADMIN sees all active rentals; USER sees only their own; the rent dialog and
 history are fixed to the USER's customer). The title bar shows the active
-storage backend and the signed-in account. JavaFX 26.0.2 needs JDK 24+ at
-runtime; the console UI keeps working on JDK 21. On JDK 24+/25 JavaFX may print
+storage backend and the signed-in account. JavaFX 23 is built for Java 21, so
+the UI and the console both run on JDK 21+. On newer JDKs JavaFX may print
 benign native-access warnings when started from the classpath.
 
 ## Configuration

@@ -59,5 +59,11 @@ class LoginDialog extends Dialog<User> {
         form.setPrefWidth(320);
         getDialogPane().setContent(form);
         getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
+
+        // Dialog requires a converter whenever R is not ButtonType/Void; it
+        // turns the clicked button into the result, so keep the User that the
+        // button filters stored above instead of letting JavaFX cast the
+        // ButtonType to User.
+        setResultConverter(buttonType -> buttonType == login ? getResult() : null);
     }
 }

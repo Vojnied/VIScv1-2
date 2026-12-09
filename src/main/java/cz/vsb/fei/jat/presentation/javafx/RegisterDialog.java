@@ -64,5 +64,9 @@ class RegisterDialog extends Dialog<User> {
         form.setPrefWidth(340);
         getDialogPane().setContent(form);
         getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
+
+        // Keep the User stored by the create-button filter instead of letting
+        // JavaFX cast the clicked ButtonType to User.
+        setResultConverter(buttonType -> buttonType == create ? getResult() : null);
     }
 }
