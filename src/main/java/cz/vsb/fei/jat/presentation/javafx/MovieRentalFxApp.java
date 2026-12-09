@@ -1,5 +1,6 @@
 package cz.vsb.fei.jat.presentation.javafx;
 
+import cz.vsb.fei.jat.domain.Employee;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.AuthService;
 import cz.vsb.fei.jat.service.CatalogService;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import javafx.application.Application;
 import javafx.geometry.Insets;
@@ -156,14 +158,16 @@ public class MovieRentalFxApp extends Application {
         Label avatar = Ui.label(user.username().substring(0, 1).toUpperCase(), "avatar");
         Label name = Ui.label(user.username(), "user-name");
         Label role = Ui.pill(user.isAdmin() ? "Admin" : "Customer", "info");
-        Tooltip.install(role, new Tooltip(user.isAdmin()
-                ? rentalService.employeeOf(user).map(employee -> "Works as " + employee.firstName()
-                        + " " + employee.lastName() + " (" + employee.branch().name() + ")")
-                        .orElse("Administrator, not linked to an employee")
-                : "Customer account"));
         VBox nameAndRole = new VBox(3, name, role);
-        rentalService.employeeOf(user).ifPresent(employee ->
-                nameAndRole.getChildren().add(Ui.label(employee.branch().name(), "user-sub")));
+        String roleText = user.isAdmin() ? "Administrator, not linked to an employee" : "Customer account";
+        Optional<Employee> employee = rentalService.employeeOf(user);
+        if (employee.isPresent()) {
+            Employee linked = employee.get();
+            roleText = "Works as " + linked.firstName() + " " + linked.lastName()
+                    + " (" + linked.branch().name() + ")";
+            nameAndRole.getChildren().add(Ui.label(linked.branch().name(), "user-sub"));
+        }
+        Tooltip.install(role, new Tooltip(roleText));
         Button logout = new Button();
         logout.setGraphic(Ui.icon(Ui.Icons.LOGOUT, 18));
         logout.getStyleClass().setAll("icon-button");
