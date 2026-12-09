@@ -4,6 +4,7 @@ import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieDetail;
+import cz.vsb.fei.jat.domain.MovieSummary;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
 import cz.vsb.fei.jat.support.TestUsers;
@@ -86,5 +87,30 @@ class CatalogServiceTest {
         assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
                 () -> service.addMovie(TestUsers.user(1),
                         new Movie(0, "Nope", 2020, 100), List.of(), List.of()));
+    }
+
+    @Test
+    void catalogCombinesCastGenresAndCopyAvailability() {
+        List<MovieSummary> catalog = service.listCatalog();
+
+        assertEquals(5, catalog.size());
+        MovieSummary matrix = catalog.stream()
+                .filter(s -> s.movie().id() == 1).findFirst().orElseThrow();
+        assertEquals(2, matrix.actors().size());
+        assertEquals(2, matrix.genres().size());
+        assertEquals(3, matrix.copies().size());
+        assertEquals(1, matrix.availableCount());
+        assertEquals(2, matrix.availableCopies().get(0).copy().id());
+        assertEquals("Rented", matrix.copies().get(0).label());
+        assertEquals("Damaged", matrix.copies().get(2).label());
+        assertEquals(1, service.getMovieSummary(1).availableCount());
+        assertThrows(NotFoundException.class, () -> service.getMovieSummary(99));
+    }
+
+    @Test
+    void listsActorsAndGenresSorted() {
+        assertEquals(10, service.listActors().size());
+        List<String> genres = service.listGenres().stream().map(g -> g.name()).toList();
+        assertEquals(List.of("Action", "Comedy", "Crime", "Drama", "Sci-Fi", "Thriller"), genres);
     }
 }

@@ -70,10 +70,8 @@ accounts are `admin/admin` (ADMIN) and `user/user` (USER, customer 1).
 
 ## JavaFX UI
 
-A window UI with the same features lives in `presentation.javafx`. On Windows
-run it through the Maven plugin (it manages the JavaFX module path). A login
-dialog appears before the main window; registering a new user signs it in
-immediately, and the header has a Log out button.
+A window UI lives in `presentation.javafx`. On Windows run it through the
+Maven plugin (it manages the JavaFX module path):
 
 ```sh
 mvn javafx:run
@@ -89,14 +87,37 @@ mvn -q dependency:build-classpath "-Dmdep.outputFile=cp.txt"
 java -cp "target\classes;$(Get-Content cp.txt)" cz.vsb.fei.jat.FxApp
 ```
 
-The window tabs depend on the signed-in role. **Movies** (list, detail with
-cast/genres/copies; the add-movie form is ADMIN-only), **Customers** (ADMIN
-only: list, register form with an optional immediate rent), and **Rentals**
-(ADMIN sees all active rentals; USER sees only their own; the rent dialog and
-history are fixed to the USER's customer). The title bar shows the active
-storage backend and the signed-in account. JavaFX 23 is built for Java 21, so
-the UI and the console both run on JDK 21+. On newer JDKs JavaFX may print
-benign native-access warnings when started from the classpath.
+The window starts with a sign-in page (with a "Create an account" link for
+self-registration). After signing in, a sidebar shows the pages the role may
+use and the signed-in account with a log-out button:
+
+- **Catalog** (both roles) - movie cards with a placeholder poster, genres and
+  the number of available copies; full-text search over titles and cast,
+  filters by genre, format, branch and "available only". The detail panel
+  lists genres, cast and every copy with its state (Available / Rented /
+  Damaged / Retired) and price, and has a "Rent this movie" shortcut. ADMIN
+  adds movies in a dialog where genres are chips and the cast is a searchable
+  checklist (no ids are typed).
+- **Customers** (ADMIN only) - searchable customer list, registration form
+  (optionally followed directly by a rental), and "New rental" / "History"
+  for the selected customer (double-click a row to rent).
+- **Rentals** / **My rentals** - summary tiles (active rentals, items out,
+  overdue items, value), search and an "overdue only" filter; overdue rentals
+  and items are highlighted. Items of the selected rental can be returned and
+  the rental can be cancelled (with a confirmation).
+- **New rental** dialog - ADMIN picks the customer and the employee; a USER
+  only picks the pick-up branch, sees the copies stored there and the
+  rental is processed by that branch's staff (`RentalService.rentAtBranch`).
+  The dialog shows the number of copies, the total price and the due date.
+- **History** dialog - all rentals of a customer, newest first, with status
+  pills and a summary (rentals, items, money spent).
+
+Form errors are shown inline in the form; successful actions show a short
+toast in the corner of the window. The look comes from one stylesheet,
+`src/main/resources/cz/vsb/fei/jat/presentation/javafx/app.css`, applied on
+top of the default Modena theme (no extra libraries). JavaFX 23 is built for
+Java 21, so the UI and the console both run on JDK 21+. On newer JDKs JavaFX
+may print benign native-access warnings when started from the classpath.
 
 ## Configuration
 
@@ -253,7 +274,7 @@ are seeded only, not creatable from the UI.
 | browse movies, details, copies | yes | yes |
 | list all customers | no | yes |
 | register a customer (admin form) | no | yes |
-| rent copies | own customer only | any customer |
+| rent copies | own customer only (JavaFX: picks the pick-up branch) | any customer, chosen employee |
 | active rentals | own only | all |
 | rental history | own only | any customer |
 | return item / cancel rental | own rentals only | any rental |
@@ -304,6 +325,9 @@ Business rules:
 
 - A rental needs at least one copy, each copy must exist, be `Good` and have no
   open rental item; the same copy cannot appear twice in one rental.
+- A self-service rental (`rentAtBranch`) is processed by the employee with the
+  lowest id at the chosen branch, and every copy must be stored at that
+  branch.
 - The rental date is today, the due date is seven days later. Prices come from
   `domain.PriceList`: DVD 3.50, Blu-ray 4.50, VHS 2.00.
 - Returning the last open item completes the rental; a rental with several
@@ -359,7 +383,8 @@ check for the cartesian-product de-duplication in the movie detail query.
 - `AuthServiceTest` - login success/failure, duplicate username, and atomic
   customer+user registration.
 - `CatalogServiceTest`, `CustomerServiceTest`, `RentalServiceTest` - business
-  rules with a fixed `Clock`, including role/ownership checks: a USER sees only
+  rules with a fixed `Clock`, including the catalog read model
+  (`listCatalog`), self-service rental at a branch, and role/ownership checks: a USER sees only
   their own rentals and cannot rent/return/cancel for someone else, add movies
   or list customers.
 - `SqlIntegrationTest` - opt-in read-only SQL smoke test, including identity-map

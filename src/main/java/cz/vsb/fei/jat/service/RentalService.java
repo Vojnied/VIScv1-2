@@ -9,6 +9,7 @@ import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.PriceList;
 import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
 import cz.vsb.fei.jat.domain.User;
@@ -18,6 +19,7 @@ import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 
@@ -90,6 +92,22 @@ public class RentalService {
         }
     }
 
+    public List<RentalBranch> listBranches() {
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<RentalBranch> branches = unit.branches().findAll();
+            unit.commit();
+            return branches;
+        }
+    }
+
+    /**
+     * Today's date as the services see it (the injected clock), so the UI
+     * computes overdue items against the same date as the business rules.
+     */
+    public LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
     /**
      * Creates an active rental: validation reads, the header row insert and
      * the individual item inserts all share one unit of work, so on the SQL
@@ -99,46 +117,82 @@ public class RentalService {
         Authorization.requireSelfOrAdmin(actor, customerId,
                 "You can only rent copies for yourself");
         try (UnitOfWork unit = factory.createUnit()) {
-            Customer customer = unit.customers().findById(customerId)
-                    .orElseThrow(() -> new NotFoundException(
-                            "Customer " + customerId + " does not exist"));
+            Customer customer = findCustomer(unit, customerId);
             Employee employee = unit.employees().findById(employeeId)
                     .orElseThrow(() -> new NotFoundException(
                             "Employee " + employeeId + " does not exist"));
-            if (copyIds == null || copyIds.isEmpty()) {
-                throw new BusinessRuleException("At least one copy must be selected");
-            }
-            if (new HashSet<>(copyIds).size() != copyIds.size()) {
-                throw new BusinessRuleException("The same copy cannot be rented twice");
-            }
-            LocalDate today = LocalDate.now(clock);
-            List<RentalItem> items = new ArrayList<>();
-            for (Integer copyId : copyIds) {
-                MovieCopy copy = unit.copies().findById(copyId)
-                        .orElseThrow(() -> new NotFoundException(
-                                "Copy " + copyId + " does not exist"));
-                if (copy.condition() != CopyCondition.GOOD) {
-                    throw new BusinessRuleException("Copy " + copyId + " is "
-                            + copy.condition().dbValue() + " and cannot be rented");
-                }
-                if (!unit.copies().isAvailable(copyId)) {
-                    throw new BusinessRuleException("Copy " + copyId + " is already rented");
-                }
-                items.add(new RentalItem(0, copy, today.plusDays(RENTAL_DAYS), null,
-                        PriceList.priceFor(copy.format())));
-            }
-            Rental header = new Rental(0, customer, employee, employee.branch(), today,
-                    RentalStatus.ACTIVE, List.of());
-            Rental savedHeader = unit.rentals().insert(header);
-            List<RentalItem> savedItems = new ArrayList<>();
-            for (RentalItem item : items) {
-                savedItems.add(unit.rentalItems().insert(savedHeader.id(), item));
-            }
-            Rental saved = new Rental(savedHeader.id(), customer, employee,
-                    employee.branch(), today, RentalStatus.ACTIVE, savedItems);
+            Rental saved = createRental(unit, customer, employee, copyIds, false);
             unit.commit();
             return saved;
         }
+    }
+
+    /**
+     * Self-service rental: the customer only picks the branch where the copies
+     * are picked up. The rental is processed by an employee of that branch
+     * (the one with the lowest id) and every copy must be stored there.
+     */
+    public Rental rentAtBranch(User actor, int customerId, int branchId, List<Integer> copyIds) {
+        Authorization.requireSelfOrAdmin(actor, customerId,
+                "You can only rent copies for yourself");
+        try (UnitOfWork unit = factory.createUnit()) {
+            Customer customer = findCustomer(unit, customerId);
+            RentalBranch branch = unit.branches().findById(branchId)
+                    .orElseThrow(() -> new NotFoundException(
+                            "Branch " + branchId + " does not exist"));
+            Employee employee = unit.employees().findByBranch(branchId).stream()
+                    .min(Comparator.comparingInt(Employee::id))
+                    .orElseThrow(() -> new BusinessRuleException(
+                            "Branch " + branch.name() + " has no staff to process rentals"));
+            Rental saved = createRental(unit, customer, employee, copyIds, true);
+            unit.commit();
+            return saved;
+        }
+    }
+
+    private static Customer findCustomer(UnitOfWork unit, int customerId) {
+        return unit.customers().findById(customerId)
+                .orElseThrow(() -> new NotFoundException(
+                        "Customer " + customerId + " does not exist"));
+    }
+
+    private Rental createRental(UnitOfWork unit, Customer customer, Employee employee,
+                                List<Integer> copyIds, boolean copiesFromEmployeeBranch) {
+        if (copyIds == null || copyIds.isEmpty()) {
+            throw new BusinessRuleException("At least one copy must be selected");
+        }
+        if (new HashSet<>(copyIds).size() != copyIds.size()) {
+            throw new BusinessRuleException("The same copy cannot be rented twice");
+        }
+        LocalDate today = LocalDate.now(clock);
+        List<RentalItem> items = new ArrayList<>();
+        for (Integer copyId : copyIds) {
+            MovieCopy copy = unit.copies().findById(copyId)
+                    .orElseThrow(() -> new NotFoundException(
+                            "Copy " + copyId + " does not exist"));
+            if (copy.condition() != CopyCondition.GOOD) {
+                throw new BusinessRuleException("Copy " + copyId + " is "
+                        + copy.condition().dbValue() + " and cannot be rented");
+            }
+            if (!unit.copies().isAvailable(copyId)) {
+                throw new BusinessRuleException("Copy " + copyId + " is already rented");
+            }
+            if (copiesFromEmployeeBranch && copy.branch().id() != employee.branch().id()) {
+                throw new BusinessRuleException("Copy " + copyId + " is stored in "
+                        + copy.branch().name() + ", not in " + employee.branch().name());
+            }
+            items.add(new RentalItem(0, copy, today.plusDays(RENTAL_DAYS), null,
+                    PriceList.priceFor(copy.format())));
+        }
+        Rental header = new Rental(0, customer, employee, employee.branch(), today,
+                RentalStatus.ACTIVE, List.of());
+        Rental savedHeader = unit.rentals().insert(header);
+        List<RentalItem> savedItems = new ArrayList<>();
+        for (RentalItem item : items) {
+            savedItems.add(unit.rentalItems().insert(savedHeader.id(), item));
+        }
+        return new Rental(savedHeader.id(), customer, employee,
+                employee.branch(), today, RentalStatus.ACTIVE, savedItems);
     }
 
     /**

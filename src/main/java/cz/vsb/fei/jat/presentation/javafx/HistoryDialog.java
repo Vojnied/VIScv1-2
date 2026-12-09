@@ -3,87 +3,111 @@ package cz.vsb.fei.jat.presentation.javafx;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.RentalStatus;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
 
-import java.util.ArrayList;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
-import javafx.scene.control.Button;
+import javafx.geometry.Pos;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Modal dialog showing the complete rental history (all statuses) of a
- * chosen customer. Rentals are loaded on "Load" into the history table.
+ * Complete rental history (all statuses) of one customer, newest first, with
+ * a small summary. An administrator can switch the customer; a regular user
+ * sees only their own history, loaded right away.
  */
 class HistoryDialog extends Dialog<Void> {
 
     private final User actor;
+    private final RentalService rentalService;
+    private final TableView<Rental> table = new TableView<>();
+    private final Label summary = Ui.label("", "muted");
+    private final LocalDate today;
 
-    HistoryDialog(CustomerService customerService, RentalService rentalService, User actor) {
+    HistoryDialog(CustomerService customerService, RentalService rentalService, User actor,
+                  Customer preset) {
         this.actor = actor;
-        setTitle("Customer rental history");
-        setHeaderText("Pick a customer and load the rental history.");
+        this.rentalService = rentalService;
+        this.today = rentalService.today();
+        Ui.prepare(this);
+        setTitle("Rental history");
+        setHeaderText(actor.isAdmin() ? "Customer rental history" : "My rental history");
 
         ComboBox<Customer> customerBox = new ComboBox<>();
-        customerBox.setPrefWidth(260);
+        customerBox.setPrefWidth(300);
+        Ui.textCells(customerBox, Ui::customerText);
+        customerBox.setPromptText("Choose a customer");
         List<Customer> customerList = customerChoices(customerService);
-        customerBox.setItems(FXCollections.observableArrayList(
-                customerList == null ? List.of() : customerList));
+        customerBox.setItems(FXCollections.observableArrayList(customerList));
         customerBox.setDisable(!actor.isAdmin());
-        if (!actor.isAdmin() && customerList != null && !customerList.isEmpty()) {
-            customerBox.getSelectionModel().selectFirst();
+        customerBox.valueProperty().addListener((obs, old, customer) -> load(customer));
+
+        buildColumns();
+        table.setPlaceholder(new Label(actor.isAdmin()
+                ? "Choose a customer to see the history" : "No rentals yet"));
+        table.setPrefHeight(340);
+
+        HBox top = new HBox(12, Ui.label("Customer", "form-label"), customerBox, Ui.spacer(), summary);
+        top.setAlignment(Pos.CENTER_LEFT);
+        VBox content = new VBox(12, top, table);
+        content.setPrefWidth(820);
+        getDialogPane().setContent(content);
+        getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+
+        Customer initial = preset;
+        if (!actor.isAdmin() && !customerList.isEmpty()) {
+            initial = customerList.get(0);
         }
-        customerBox.setCellFactory(lv -> new ListCell<>() {
-            @Override
-            protected void updateItem(Customer item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null
-                        : "#" + item.id() + " " + item.firstName() + " " + item.lastName());
-            }
-        });
-        customerBox.setPromptText("Customer");
+        if (initial != null) {
+            int id = initial.id();
+            customerList.stream().filter(c -> c.id() == id).findFirst()
+                    .ifPresent(customerBox::setValue);
+        }
+    }
 
-        TableView<Rental> historyTable = new TableView<>();
-        buildColumns(historyTable);
-        historyTable.setPlaceholder(new Label("Load a customer to see the history"));
-        historyTable.setPrefHeight(300);
-
-        Button loadButton = new Button("Load");
-        loadButton.disableProperty().bind(
-                customerBox.getSelectionModel().selectedItemProperty().isNull());
-        loadButton.setOnAction(e -> {
-            Customer customer = customerBox.getSelectionModel().getSelectedItem();
-            List<Rental> rentals = FxError.call(() ->
-                    rentalService.rentalHistory(actor, customer.id()));
-            historyTable.setItems(FXCollections.observableArrayList(rentals == null
-                    ? List.of() : rentals));
-        });
-
-        HBox picker = new HBox(10, customerBox, loadButton);
-        VBox form = new VBox(10, picker, historyTable);
-        form.setPrefWidth(720);
-        getDialogPane().getButtonTypes().addAll(ButtonType.CLOSE);
-        getDialogPane().setContent(form);
-        getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
+    private void load(Customer customer) {
+        if (customer == null) {
+            table.getItems().clear();
+            summary.setText("");
+            return;
+        }
+        List<Rental> rentals = FxError.call(() ->
+                rentalService.rentalHistory(actor, customer.id()));
+        List<Rental> sorted = rentals == null ? List.of() : rentals.stream()
+                .sorted(Comparator.comparing(Rental::rentalDate).thenComparing(Rental::id).reversed())
+                .toList();
+        table.setItems(FXCollections.observableArrayList(sorted));
+        BigDecimal spent = sorted.stream()
+                .filter(r -> r.status() != RentalStatus.CANCELLED)
+                .map(Rental::totalPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long movies = sorted.stream().mapToLong(r -> r.items().size()).sum();
+        summary.setText(sorted.size() + (sorted.size() == 1 ? " rental" : " rentals")
+                + "  \u00b7  " + movies + (movies == 1 ? " item" : " items") + "  \u00b7  spent "
+                + Ui.money(spent));
     }
 
     private List<Customer> customerChoices(CustomerService customerService) {
         if (actor.isAdmin()) {
-            return FxError.call(() -> customerService.listCustomers(actor));
+            List<Customer> all = FxError.call(() -> customerService.listCustomers(actor));
+            return all == null ? List.of() : all;
         }
         if (actor.customerId() == null) {
             return List.of();
@@ -93,47 +117,48 @@ class HistoryDialog extends Dialog<Void> {
         return own == null ? List.of() : List.of(own);
     }
 
-    private static void buildColumns(TableView<Rental> table) {
-        TableColumn<Rental, Integer> idColumn = new TableColumn<>("Id");
+    private void buildColumns() {
+        TableColumn<Rental, Integer> idColumn = new TableColumn<>("#");
         idColumn.setCellValueFactory(row -> new SimpleObjectProperty<>(row.getValue().id()));
-        idColumn.setPrefWidth(50);
+        idColumn.setPrefWidth(55);
         TableColumn<Rental, String> dateColumn = new TableColumn<>("Date");
         dateColumn.setCellValueFactory(row -> new SimpleStringProperty(
                 String.valueOf(row.getValue().rentalDate())));
-        dateColumn.setPrefWidth(110);
-        TableColumn<Rental, String> statusColumn = new TableColumn<>("Status");
-        statusColumn.setCellValueFactory(row -> new SimpleStringProperty(
-                row.getValue().status().name()));
-        statusColumn.setPrefWidth(120);
-        TableColumn<Rental, String> staffColumn = new TableColumn<>("Employee");
-        staffColumn.setCellValueFactory(row -> new SimpleStringProperty(
-                row.getValue().employee().firstName() + " "
-                        + row.getValue().employee().lastName()));
-        staffColumn.setPrefWidth(180);
-        TableColumn<Rental, String> itemsColumn = new TableColumn<>("Items");
+        dateColumn.setPrefWidth(100);
+        TableColumn<Rental, Rental> statusColumn = new TableColumn<>("Status");
+        statusColumn.setCellValueFactory(row -> new SimpleObjectProperty<>(row.getValue()));
+        statusColumn.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(Rental rental, boolean empty) {
+                super.updateItem(rental, empty);
+                setGraphic(empty || rental == null ? null : Ui.rentalStatusPill(rental.status(),
+                        rental.items().stream().anyMatch(i -> i.isOverdue(today))));
+            }
+        });
+        statusColumn.setPrefWidth(110);
+        TableColumn<Rental, String> branchColumn = new TableColumn<>("Branch");
+        branchColumn.setCellValueFactory(row -> new SimpleStringProperty(
+                row.getValue().branch().name()));
+        branchColumn.setPrefWidth(90);
+        TableColumn<Rental, String> itemsColumn = new TableColumn<>("Movies");
         itemsColumn.setCellValueFactory(row -> new SimpleStringProperty(itemsText(row.getValue())));
-        itemsColumn.setPrefWidth(200);
-        TableColumn<Rental, String> totalColumn = new TableColumn<>("Total price");
+        itemsColumn.setPrefWidth(330);
+        TableColumn<Rental, String> totalColumn = new TableColumn<>("Total");
         totalColumn.setCellValueFactory(row -> new SimpleStringProperty(
-                row.getValue().totalPrice().toPlainString()));
-        totalColumn.setPrefWidth(90);
-        table.getColumns().setAll(idColumn, dateColumn, statusColumn, staffColumn,
+                Ui.money(row.getValue().totalPrice())));
+        totalColumn.setPrefWidth(80);
+        table.getColumns().setAll(idColumn, dateColumn, statusColumn, branchColumn,
                 itemsColumn, totalColumn);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
     }
 
     private static String itemsText(Rental rental) {
         List<RentalItem> items = rental.items();
         if (items.isEmpty()) {
-            return "-";
+            return "\u2014";
         }
-        StringBuilder joined = new StringBuilder();
-        for (RentalItem item : items) {
-            if (joined.length() > 0) {
-                joined.append(", ");
-            }
-            joined.append("#").append(item.id()).append(" ")
-                    .append(item.copy().movie().title());
-        }
-        return joined.toString();
+        return items.stream()
+                .map(item -> item.copy().movie().title() + " (" + item.copy().format().dbValue() + ")")
+                .collect(Collectors.joining(", "));
     }
 }

@@ -47,14 +47,26 @@ final class FxError {
      * Shows an informational validation message as a dialog.
      */
     static void show(String message) {
-        Alert alert = new Alert(Alert.AlertType.WARNING, message);
+        Alert alert = Ui.prepare(new Alert(Alert.AlertType.WARNING, message));
         alert.setHeaderText("Check your input");
         alert.showAndWait();
     }
 
+    /**
+     * Asks a yes/no question; returns true when the user confirmed.
+     */
+    static boolean confirm(String header, String message, String confirmText) {
+        javafx.scene.control.ButtonType yes = new javafx.scene.control.ButtonType(
+                confirmText, javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        Alert alert = Ui.prepare(new Alert(Alert.AlertType.CONFIRMATION, message,
+                yes, javafx.scene.control.ButtonType.CANCEL));
+        alert.setHeaderText(header);
+        return alert.showAndWait().filter(answer -> answer == yes).isPresent();
+    }
+
     private static void alert(String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR,
-                message == null ? "Unexpected error" : message);
+        Alert alert = Ui.prepare(new Alert(Alert.AlertType.ERROR,
+                message == null ? "Unexpected error" : message));
         alert.setHeaderText("Operation failed");
         alert.showAndWait();
     }

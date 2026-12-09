@@ -182,4 +182,31 @@ class RentalServiceTest {
         assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
                 () -> service.rentalHistory(TestUsers.user(1), 2));
     }
+
+    @Test
+    void selfServiceRentalIsProcessedByStaffOfTheChosenBranch() {
+        Rental rental = service.rentAtBranch(TestUsers.user(1), 1, 2, List.of(5, 9));
+
+        assertEquals("Olomouc", rental.branch().name());
+        assertEquals(3, rental.employee().id());
+        assertEquals(2, rental.items().size());
+        assertEquals(RentalStatus.ACTIVE, rental.status());
+    }
+
+    @Test
+    void selfServiceRentalRejectsCopiesFromAnotherBranch() {
+        assertThrows(BusinessRuleException.class,
+                () -> service.rentAtBranch(TestUsers.user(1), 1, 1, List.of(2, 5)));
+        assertTrue(copyAvailable(2));
+        assertThrows(NotFoundException.class,
+                () -> service.rentAtBranch(TestUsers.user(1), 1, 99, List.of(2)));
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.rentAtBranch(TestUsers.user(1), 2, 1, List.of(2)));
+    }
+
+    @Test
+    void listsBranchesAndUsesTheServiceClock() {
+        assertEquals(2, service.listBranches().size());
+        assertEquals(LocalDate.of(2026, 10, 1), service.today());
+    }
 }

@@ -11,7 +11,8 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.Region;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
@@ -21,21 +22,35 @@ import javafx.scene.layout.VBox;
 class RegisterDialog extends Dialog<User> {
 
     RegisterDialog(AuthService auth) {
-        setTitle("Register");
-        setHeaderText("Create a user account. An admin account cannot be created here.");
+        setTitle("Create account");
+        setHeaderText("Create a customer account");
 
         TextField username = new TextField();
-        username.setPromptText("Username");
+        username.setPromptText("Login name");
         PasswordField password = new PasswordField();
-        password.setPromptText("Password");
         PasswordField confirm = new PasswordField();
-        confirm.setPromptText("Password again");
         TextField firstName = new TextField();
-        firstName.setPromptText("First name *");
         TextField lastName = new TextField();
-        lastName.setPromptText("Last name *");
         TextField phone = new TextField();
-        phone.setPromptText("Phone (optional)");
+        phone.setPromptText("Optional, e.g. +420 777 123 456");
+        Label error = Ui.label("", "form-error");
+        error.managedProperty().bind(error.visibleProperty());
+        error.setVisible(false);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(14);
+        grid.setVgap(6);
+        grid.add(Ui.section("Account"), 0, 0, 2, 1);
+        grid.addRow(1, Ui.label("Username *", "form-label"), username);
+        grid.addRow(2, Ui.label("Password *", "form-label"), password);
+        grid.addRow(3, Ui.label("Password again *", "form-label"), confirm);
+        Label personal = Ui.section("Customer details");
+        GridPane.setMargin(personal, new javafx.geometry.Insets(12, 0, 0, 0));
+        grid.add(personal, 0, 4, 2, 1);
+        grid.addRow(5, Ui.label("First name *", "form-label"), firstName);
+        grid.addRow(6, Ui.label("Last name *", "form-label"), lastName);
+        grid.addRow(7, Ui.label("Phone", "form-label"), phone);
+        GridPane.setHgrow(username, Priority.ALWAYS);
 
         ButtonType create = new ButtonType("Create account", ButtonBar.ButtonData.OK_DONE);
         getDialogPane().getButtonTypes().addAll(create, ButtonType.CANCEL);
@@ -43,7 +58,8 @@ class RegisterDialog extends Dialog<User> {
         Button createButton = (Button) getDialogPane().lookupButton(create);
         createButton.addEventFilter(ActionEvent.ACTION, event -> {
             if (!password.getText().equals(confirm.getText())) {
-                FxError.show("The two passwords do not match.");
+                error.setText("The two passwords do not match.");
+                error.setVisible(true);
                 event.consume();
                 return;
             }
@@ -51,19 +67,16 @@ class RegisterDialog extends Dialog<User> {
                 setResult(auth.register(username.getText(), password.getText(),
                         firstName.getText(), lastName.getText(), phone.getText()));
             } catch (RuntimeException e) {
-                FxError.show(e.getMessage());
+                error.setText(e.getMessage());
+                error.setVisible(true);
                 event.consume();
             }
         });
 
-        VBox form = new VBox(10,
-                new Label("Username"), username,
-                new Label("Password"), password,
-                new Label("Password again"), confirm,
-                new Label("Customer details"), firstName, lastName, phone);
-        form.setPrefWidth(340);
-        getDialogPane().setContent(form);
-        getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
+        VBox content = new VBox(12, grid, error,
+                Ui.label("An administrator account cannot be created here.", "hint"));
+        content.setPrefWidth(420);
+        getDialogPane().setContent(content);
 
         // Keep the User stored by the create-button filter instead of letting
         // JavaFX cast the clicked ButtonType to User.

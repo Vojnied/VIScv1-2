@@ -1,15 +1,23 @@
 package cz.vsb.fei.jat.service;
 
+import cz.vsb.fei.jat.domain.Actor;
 import cz.vsb.fei.jat.domain.BusinessRuleException;
+import cz.vsb.fei.jat.domain.CopyStatus;
+import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
+import cz.vsb.fei.jat.domain.MovieSummary;
 import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public class CatalogService {
 
@@ -28,6 +36,61 @@ public class CatalogService {
             unit.commit();
             return movies;
         }
+    }
+
+    /**
+     * The whole catalog with genres, cast and copy availability, read in one
+     * unit of work so the UI does not issue one query per copy.
+     */
+    public List<MovieSummary> listCatalog() {
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<MovieSummary> summaries = new ArrayList<>();
+            for (Movie movie : unit.movies().findAll()) {
+                summaries.add(summarize(unit, movie));
+            }
+            unit.commit();
+            return summaries;
+        }
+    }
+
+    public MovieSummary getMovieSummary(int movieId) {
+        try (UnitOfWork unit = factory.createUnit()) {
+            Movie movie = unit.movies().findById(movieId)
+                    .orElseThrow(() -> new NotFoundException("Movie " + movieId + " does not exist"));
+            MovieSummary summary = summarize(unit, movie);
+            unit.commit();
+            return summary;
+        }
+    }
+
+    public List<Actor> listActors() {
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Actor> actors = new ArrayList<>(unit.actors().findAll());
+            actors.sort(Comparator.comparing(Actor::lastName).thenComparing(Actor::firstName));
+            unit.commit();
+            return actors;
+        }
+    }
+
+    public List<Genre> listGenres() {
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Genre> genres = new ArrayList<>(unit.genres().findAll());
+            genres.sort(Comparator.comparing(Genre::name));
+            unit.commit();
+            return genres;
+        }
+    }
+
+    private static MovieSummary summarize(UnitOfWork unit, Movie movie) {
+        MovieDetail detail = unit.movies().findDetail(movie.id())
+                .orElse(new MovieDetail(movie, List.of(), List.of()));
+        Set<Integer> availableIds = unit.copies().findAvailableByMovie(movie.id()).stream()
+                .map(MovieCopy::id)
+                .collect(Collectors.toSet());
+        List<CopyStatus> copies = unit.copies().findByMovie(movie.id()).stream()
+                .map(copy -> new CopyStatus(copy, availableIds.contains(copy.id())))
+                .toList();
+        return new MovieSummary(movie, detail.genres(), detail.actors(), copies);
     }
 
     public MovieDetail getMovieDetail(int movieId) {
