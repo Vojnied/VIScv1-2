@@ -1,4 +1,4 @@
-package cz.vsb.fei.jat.domain;
+package cz.vsb.fei.jat.domain.exception;
 
 public class NotFoundException extends RuntimeException {
 

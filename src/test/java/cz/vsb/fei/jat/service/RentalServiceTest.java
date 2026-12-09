@@ -1,10 +1,11 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.BusinessRuleException;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
@@ -160,7 +161,7 @@ class RentalServiceTest {
 
     @Test
     void userCanRentOnlyForOwnCustomer() {
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.rent(TestUsers.user(1), 2, 2, List.of(2)));
         Rental rental = service.rent(TestUsers.user(1), 1, 2, List.of(2));
         assertEquals(1, rental.customer().id());
@@ -168,18 +169,18 @@ class RentalServiceTest {
 
     @Test
     void userCannotTouchAnotherCustomersRentals() {
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.returnItem(TestUsers.user(2), 1));
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.cancelRental(TestUsers.user(2), 1));
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.getRental(TestUsers.user(2), 1));
     }
 
     @Test
     void userHistoryIsLimitedToOwnCustomer() {
         assertEquals(1, service.rentalHistory(TestUsers.user(1), 1).size());
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.rentalHistory(TestUsers.user(1), 2));
     }
 
@@ -200,7 +201,7 @@ class RentalServiceTest {
         assertTrue(copyAvailable(2));
         assertThrows(NotFoundException.class,
                 () -> service.rentAtBranch(TestUsers.user(1), 1, 99, List.of(2)));
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.rentAtBranch(TestUsers.user(1), 2, 1, List.of(2)));
     }
 
@@ -216,7 +217,7 @@ class RentalServiceTest {
         assertEquals(3, rental.employee().id());
         assertEquals("Olomouc", rental.branch().name());
 
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.rent(TestUsers.employeeAdmin(3), 2, 1, List.of(2)));
         assertEquals(3, service.employeeOf(TestUsers.employeeAdmin(3)).orElseThrow().id());
         assertTrue(service.employeeOf(TestUsers.ADMIN).isEmpty());
@@ -224,7 +225,7 @@ class RentalServiceTest {
 
     @Test
     void returningADamagedCopyTakesItOutOfCirculation() {
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.returnItem(TestUsers.user(1), 1, true));
 
         service.returnItem(TestUsers.ADMIN, 1, true);

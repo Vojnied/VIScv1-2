@@ -1,10 +1,10 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.AccessDeniedException;
-import cz.vsb.fei.jat.domain.BusinessRuleException;
-import cz.vsb.fei.jat.domain.CountRow;
-import cz.vsb.fei.jat.domain.Dashboard;
-import cz.vsb.fei.jat.domain.Report;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.report.CountRow;
+import cz.vsb.fei.jat.domain.report.Dashboard;
+import cz.vsb.fei.jat.domain.report.Report;
 import cz.vsb.fei.jat.support.CsvFixture;
 import cz.vsb.fei.jat.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;

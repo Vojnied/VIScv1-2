@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;

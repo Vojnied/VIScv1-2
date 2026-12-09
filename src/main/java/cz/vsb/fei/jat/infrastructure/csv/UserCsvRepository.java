@@ -1,8 +1,8 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.domain.UserRole;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.UserRepository;
 

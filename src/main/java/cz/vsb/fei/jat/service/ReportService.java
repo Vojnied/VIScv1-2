@@ -1,16 +1,16 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.CopyCondition;
-import cz.vsb.fei.jat.domain.CountRow;
-import cz.vsb.fei.jat.domain.Dashboard;
 import cz.vsb.fei.jat.domain.MovieCopy;
-import cz.vsb.fei.jat.domain.OverdueItem;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
-import cz.vsb.fei.jat.domain.Report;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.report.CountRow;
+import cz.vsb.fei.jat.domain.report.Dashboard;
+import cz.vsb.fei.jat.domain.report.OverdueItem;
+import cz.vsb.fei.jat.domain.report.Report;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 

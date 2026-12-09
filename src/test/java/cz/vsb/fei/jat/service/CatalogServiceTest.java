@@ -1,10 +1,11 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.BusinessRuleException;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieDetail;
 import cz.vsb.fei.jat.domain.MovieSummary;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
 import cz.vsb.fei.jat.support.TestUsers;
@@ -84,7 +85,7 @@ class CatalogServiceTest {
 
     @Test
     void rejectsAddMovieForUserRole() {
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.addMovie(TestUsers.user(1),
                         new Movie(0, "Nope", 2020, 100), List.of(), List.of()));
     }
@@ -133,7 +134,7 @@ class CatalogServiceTest {
         service.updateCopy(TestUsers.ADMIN, 2, 1, cz.vsb.fei.jat.domain.CopyCondition.RETIRED);
         assertEquals(1, service.listAvailableCopies(1).size());
 
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.addCopy(TestUsers.user(1), 5, 1, cz.vsb.fei.jat.domain.Format.DVD));
         assertThrows(NotFoundException.class,
                 () -> service.addCopy(TestUsers.ADMIN, 5, 9, cz.vsb.fei.jat.domain.Format.DVD));
@@ -169,7 +170,7 @@ class CatalogServiceTest {
         assertEquals(7, service.addGenre(TestUsers.ADMIN, "Animation").id());
         assertThrows(BusinessRuleException.class, () -> service.addGenre(TestUsers.ADMIN, "drama"));
         assertThrows(BusinessRuleException.class, () -> service.addActor(TestUsers.ADMIN, "", "X"));
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.addGenre(TestUsers.user(1), "Western"));
     }
 }

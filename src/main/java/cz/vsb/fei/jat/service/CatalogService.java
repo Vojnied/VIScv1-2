@@ -1,7 +1,6 @@
 package cz.vsb.fei.jat.service;
 
 import cz.vsb.fei.jat.domain.Actor;
-import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.CopyCondition;
 import cz.vsb.fei.jat.domain.CopyStatus;
 import cz.vsb.fei.jat.domain.Format;
@@ -10,9 +9,10 @@ import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
 import cz.vsb.fei.jat.domain.MovieSummary;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 

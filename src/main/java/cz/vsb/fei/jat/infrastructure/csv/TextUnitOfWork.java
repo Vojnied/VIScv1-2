@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.ActorRepository;
 import cz.vsb.fei.jat.repository.CustomerRepository;

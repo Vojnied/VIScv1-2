@@ -1,8 +1,8 @@
 package cz.vsb.fei.jat.presentation.javafx;
 
-import cz.vsb.fei.jat.domain.CountRow;
-import cz.vsb.fei.jat.domain.Report;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.report.CountRow;
+import cz.vsb.fei.jat.domain.report.Report;
 import cz.vsb.fei.jat.service.ReportService;
 
 import java.io.File;

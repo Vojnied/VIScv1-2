@@ -1,7 +1,7 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.AccessDeniedException;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
 
 //Role and ownership checks shared by the services
 final class Authorization {

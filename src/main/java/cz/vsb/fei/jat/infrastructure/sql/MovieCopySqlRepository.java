@@ -1,9 +1,9 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.domain.MovieCopy;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.CopyMapper;
 import cz.vsb.fei.jat.repository.MovieCopyRepository;

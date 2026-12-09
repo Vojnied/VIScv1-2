@@ -1,7 +1,7 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.UserMapper;
 import cz.vsb.fei.jat.repository.UserRepository;

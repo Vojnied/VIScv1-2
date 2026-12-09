@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;

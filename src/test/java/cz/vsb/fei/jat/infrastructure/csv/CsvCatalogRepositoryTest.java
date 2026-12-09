@@ -2,8 +2,8 @@ package cz.vsb.fei.jat.infrastructure.csv;
 
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Movie;
-import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
@@ -123,7 +123,7 @@ class CsvCatalogRepositoryTest {
     void missingFileFailsWithDataAccessException() throws IOException {
         java.nio.file.Files.delete(tempDir.resolve("Movie.csv"));
 
-        assertThrows(cz.vsb.fei.jat.domain.DataAccessException.class, () -> {
+        assertThrows(DataAccessException.class, () -> {
             try (UnitOfWork unit = factory.createUnit()) {
                 unit.movies().findAll();
             }

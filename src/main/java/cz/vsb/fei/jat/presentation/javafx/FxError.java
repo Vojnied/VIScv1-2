@@ -1,8 +1,8 @@
 package cz.vsb.fei.jat.presentation.javafx;
 
-import cz.vsb.fei.jat.domain.BusinessRuleException;
-import cz.vsb.fei.jat.domain.DataAccessException;
-import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 
 import java.util.function.Supplier;
 

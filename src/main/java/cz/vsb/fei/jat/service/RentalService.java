@@ -1,18 +1,18 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.AccessDeniedException;
-import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.CopyCondition;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Employee;
 import cz.vsb.fei.jat.domain.MovieCopy;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.PriceList;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 

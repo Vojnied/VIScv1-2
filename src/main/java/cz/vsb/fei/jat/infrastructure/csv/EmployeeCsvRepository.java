@@ -1,8 +1,8 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
 import cz.vsb.fei.jat.domain.Employee;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.RentalBranch;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.EmployeeRepository;
 

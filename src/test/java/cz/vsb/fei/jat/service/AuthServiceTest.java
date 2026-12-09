@@ -1,10 +1,10 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.AuthenticationException;
-import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.domain.UserRole;
+import cz.vsb.fei.jat.domain.exception.AuthenticationException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
@@ -96,9 +96,9 @@ class AuthServiceTest {
 
         assertThrows(AuthenticationException.class,
                 () -> service.changePassword(user, "wrong", "secret"));
-        assertThrows(cz.vsb.fei.jat.domain.BusinessRuleException.class,
+        assertThrows(BusinessRuleException.class,
                 () -> service.changePassword(user, "user", "user"));
-        assertThrows(cz.vsb.fei.jat.domain.BusinessRuleException.class,
+        assertThrows(BusinessRuleException.class,
                 () -> service.changePassword(user, "user", " "));
 
         User changed = service.changePassword(user, "user", "secret");

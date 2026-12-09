@@ -1,19 +1,19 @@
 package cz.vsb.fei.jat.presentation.console;
 
-import cz.vsb.fei.jat.domain.AccessDeniedException;
 import cz.vsb.fei.jat.domain.Actor;
-import cz.vsb.fei.jat.domain.AuthenticationException;
 import cz.vsb.fei.jat.domain.Customer;
-import cz.vsb.fei.jat.domain.DataAccessException;
 import cz.vsb.fei.jat.domain.Employee;
 import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.AuthenticationException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.service.AuthService;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;

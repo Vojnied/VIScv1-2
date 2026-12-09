@@ -1,4 +1,4 @@
-package cz.vsb.fei.jat.domain;
+package cz.vsb.fei.jat.domain.report;
 
 import java.math.BigDecimal;
 

@@ -3,11 +3,11 @@ package cz.vsb.fei.jat.infrastructure.csv;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Employee;
 import cz.vsb.fei.jat.domain.MovieCopy;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.RentalRepository;
 

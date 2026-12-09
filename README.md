@@ -251,7 +251,9 @@ infrastructure.sql     infrastructure.csv
           \                  /
   infrastructure.UnitOfWorkFactories  (composition root)
 
-config.AppConfig            domain.*  (records, enums, PriceList, exceptions)
+config.AppConfig            domain            (entities, enums, PriceList, read models)
+                            domain.exception  (application exceptions)
+                            domain.report     (Dashboard, Report, CountRow, OverdueItem)
 ```
 
 Dependency rules enforced by the project:
@@ -324,7 +326,7 @@ are seeded (or created by `db/accounts.sql`), not creatable from the UI.
 
 The checks live in the services (`service.Authorization`); the console and the
 JavaFX UI only choose which controls to show. A denied call throws
-`domain.AccessDeniedException`.
+`domain.exception.AccessDeniedException`.
 
 ## Features
 
