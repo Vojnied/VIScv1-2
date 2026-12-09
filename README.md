@@ -166,7 +166,15 @@ committed.
    sqlcmd -S localhost -U sa -d MovieRental -i db/seed.sql
    ```
 
-   On a database that already has the movie data from an older version, do
+   To reset an existing database to exactly this state in one step (drops
+   all tables and data, then runs the schema and the sample data again; safe
+   to run repeatedly):
+
+   ```sh
+   sqlcmd -S localhost -U sa -d MovieRental -i db/reset.sql
+   ```
+
+   To keep the data of a database from an older version, do
    **not** re-run `seed.sql` (it would duplicate rows); apply only the login
    table and demo accounts:
 
