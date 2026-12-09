@@ -19,10 +19,6 @@ public class RentalItemCsvRepository implements RentalItemRepository {
         this.identityMap = identityMap;
     }
 
-    /**
-     * Inserts exactly one rental item row and returns it with its id. The
-     * parent rental aggregate is not touched; a later read rebuilds it.
-     */
     @Override
     public RentalItem insert(int rentalId, RentalItem item) {
         int itemId = unit.nextId(TABLE, "rental_item_id");
@@ -34,7 +30,7 @@ public class RentalItemCsvRepository implements RentalItemRepository {
         row.put("return_date",
                 item.returnDate() == null ? "" : item.returnDate().toString());
         row.put("price", item.price().toPlainString());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(RentalItem.class, itemId, item.withId(itemId));
     }
 }

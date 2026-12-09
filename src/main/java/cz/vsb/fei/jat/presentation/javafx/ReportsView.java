@@ -30,72 +30,70 @@ import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
-/**
- * Administrator reports for a chosen period: totals and rented items grouped
- * by movie, customer, employee and branch, with an export to a CSV file.
- */
+//Reports for a chosen period with CSV export
 class ReportsView implements View {
 
-    private final ReportService reports;
+    private final ReportService reportService;
     private final User actor;
     private final VBox pane = new VBox();
-    private final DatePicker from = new DatePicker();
-    private final DatePicker to = new DatePicker();
+    private final DatePicker fromPicker = new DatePicker();
+    private final DatePicker toPicker = new DatePicker();
     private final Label statRentals = Ui.label("0", "stat-value");
     private final Label statItems = Ui.label("0", "stat-value");
     private final Label statRevenue = Ui.label("0.00", "stat-value");
     private final Label statAverage = Ui.label("0.00", "stat-value");
-    private final TableView<CountRow> movies = table("Movie");
-    private final TableView<CountRow> customers = table("Customer");
-    private final TableView<CountRow> employees = table("Employee");
-    private final TableView<CountRow> branches = table("Branch");
+    private final TableView<CountRow> moviesTable = reportTable("Movie");
+    private final TableView<CountRow> customersTable = reportTable("Customer");
+    private final TableView<CountRow> employeesTable = reportTable("Employee");
+    private final TableView<CountRow> branchesTable = reportTable("Branch");
     private Report report;
-    private boolean updating;
+    private boolean changingPeriod;
 
-    ReportsView(ReportService reports, User actor) {
-        this.reports = reports;
+    ReportsView(ReportService reportService, User actor) {
+        this.reportService = reportService;
         this.actor = actor;
 
         Button export = new Button("Export CSV", Ui.icon(Ui.Icons.DOWNLOAD, 16));
         export.getStyleClass().add("primary");
-        export.setOnAction(e -> export());
+        export.setOnAction(e -> exportCsv());
         HBox header = Ui.header("Reports",
                 "Rented items and revenue of a period by movie, customer, employee and branch.",
                 export);
 
         LocalDate today = LocalDate.now();
-        from.setValue(today.withDayOfMonth(1));
-        to.setValue(today);
-        from.setPrefWidth(140);
-        to.setPrefWidth(140);
-        from.valueProperty().addListener((obs, old, value) -> reload());
-        to.valueProperty().addListener((obs, old, value) -> reload());
+        fromPicker.setValue(today.withDayOfMonth(1));
+        toPicker.setValue(today);
+        fromPicker.setPrefWidth(140);
+        toPicker.setPrefWidth(140);
+        fromPicker.valueProperty().addListener((obs, old, value) -> reloadReport());
+        toPicker.valueProperty().addListener((obs, old, value) -> reloadReport());
         HBox period = new HBox(8,
-                Ui.label("From", "form-label"), from, Ui.label("to", "form-label"), to,
-                preset("This month", today.withDayOfMonth(1), today),
-                preset("Last month", today.minusMonths(1).withDayOfMonth(1),
+                Ui.label("From", "form-label"), fromPicker, Ui.label("to", "form-label"), toPicker,
+                periodButton("This month", today.withDayOfMonth(1), today),
+                periodButton("Last month", today.minusMonths(1).withDayOfMonth(1),
                         today.withDayOfMonth(1).minusDays(1)),
-                preset("Last 30 days", today.minusDays(29), today),
-                preset("This year", today.withDayOfYear(1), today),
-                preset("All time", LocalDate.of(2000, 1, 1), today));
+                periodButton("Last 30 days", today.minusDays(29), today),
+                periodButton("This year", today.withDayOfYear(1), today),
+                periodButton("All time", LocalDate.of(2000, 1, 1), today));
         period.setAlignment(Pos.CENTER_LEFT);
 
+        VBox revenueTile = statTile(statRevenue, "Revenue");
+        revenueTile.getStyleClass().add("stat-accent");
         HBox stats = new HBox(12,
-                stat(statRentals, "Rentals"),
-                stat(statItems, "Rented items"),
-                stat(statRevenue, "Revenue"),
-                stat(statAverage, "Average per rental"));
-        stats.getChildren().get(2).getStyleClass().add("stat-accent");
-        stats.getChildren().forEach(t -> HBox.setHgrow(t, Priority.ALWAYS));
+                statTile(statRentals, "Rentals"),
+                statTile(statItems, "Rented items"),
+                revenueTile,
+                statTile(statAverage, "Average per rental"));
+        stats.getChildren().forEach(tile -> HBox.setHgrow(tile, Priority.ALWAYS));
 
         GridPane grid = new GridPane();
         grid.setHgap(16);
         grid.setVgap(16);
-        grid.add(card("Movies", movies), 0, 0);
-        grid.add(card("Customers", customers), 1, 0);
-        grid.add(card("Employees", employees), 0, 1);
-        grid.add(card("Branches", branches), 1, 1);
-        for (int i = 0; i < 2; i++) {
+        grid.add(card("Movies", moviesTable), 0, 0);
+        grid.add(card("Customers", customersTable), 1, 0);
+        grid.add(card("Employees", employeesTable), 0, 1);
+        grid.add(card("Branches", branchesTable), 1, 1);
+        for (int index = 0; index < 2; index++) {
             ColumnConstraints column = new ColumnConstraints();
             column.setPercentWidth(50);
             grid.getColumnConstraints().add(column);
@@ -116,42 +114,41 @@ class ReportsView implements View {
 
     @Override
     public void setOnChange(Runnable listener) {
-        // read-only page
     }
 
     @Override
     public void refresh() {
-        report = reports.report(actor, from.getValue(), to.getValue());
+        report = reportService.report(actor, fromPicker.getValue(), toPicker.getValue());
         statRentals.setText(String.valueOf(report.rentals()));
         statItems.setText(String.valueOf(report.items()));
         statRevenue.setText(Ui.money(report.revenue()));
         statAverage.setText(report.rentals() == 0 ? "\u2014" : Ui.money(report.revenue()
                 .divide(BigDecimal.valueOf(report.rentals()), 2, RoundingMode.HALF_UP)));
-        fill(movies, report.movies());
-        fill(customers, report.customers());
-        fill(employees, report.employees());
-        fill(branches, report.branches());
+        fill(moviesTable, report.movies());
+        fill(customersTable, report.customers());
+        fill(employeesTable, report.employees());
+        fill(branchesTable, report.branches());
     }
 
-    private void reload() {
-        if (!updating && from.getValue() != null && to.getValue() != null) {
+    private void reloadReport() {
+        if (!changingPeriod && fromPicker.getValue() != null && toPicker.getValue() != null) {
             FxError.run(this::refresh);
         }
     }
 
-    private Button preset(String text, LocalDate start, LocalDate end) {
+    private Button periodButton(String text, LocalDate start, LocalDate end) {
         Button button = new Button(text);
         button.setOnAction(e -> {
-            updating = true;
-            from.setValue(start);
-            to.setValue(end);
-            updating = false;
-            reload();
+            changingPeriod = true;
+            fromPicker.setValue(start);
+            toPicker.setValue(end);
+            changingPeriod = false;
+            reloadReport();
         });
         return button;
     }
 
-    private void export() {
+    private void exportCsv() {
         if (report == null) {
             return;
         }
@@ -164,16 +161,15 @@ class ReportsView implements View {
             return;
         }
         try {
-            // the byte order mark makes Excel read the file as UTF-8
             Files.writeString(file.toPath(), "\ufeff" + ReportService.toCsv(report),
                     StandardCharsets.UTF_8);
             Ui.toast("Report saved to " + file.getName());
         } catch (IOException e) {
-            FxError.show("The report could not be saved: " + e.getMessage());
+            FxError.showWarning("The report could not be saved: " + e.getMessage());
         }
     }
 
-    private static VBox stat(Label value, String caption) {
+    private static VBox statTile(Label value, String caption) {
         VBox tile = new VBox(2, value, Ui.label(caption, "stat-label"));
         tile.getStyleClass().add("stat");
         return tile;
@@ -186,11 +182,11 @@ class ReportsView implements View {
         return card;
     }
 
-    private static TableView<CountRow> table(String what) {
+    private static TableView<CountRow> reportTable(String labelHeader) {
         TableView<CountRow> table = new TableView<>();
         table.getColumns().setAll(List.of(
-                Columns.text(what, 190, CountRow::label),
-                Columns.node("Items", 130, row -> share(row, table)),
+                Columns.text(labelHeader, 190, CountRow::label),
+                Columns.node("Items", 130, row -> countWithBar(row, table)),
                 Columns.text("Revenue", 80, row -> Ui.money(row.amount()))));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setPlaceholder(new Label("No rentals in this period"));
@@ -198,10 +194,9 @@ class ReportsView implements View {
         return table;
     }
 
-    /** Count with a small bar scaled to the largest row of the table. */
-    private static Node share(CountRow row, TableView<CountRow> table) {
-        long max = table.getItems().stream().mapToLong(CountRow::count).max().orElse(1);
-        ProgressBar bar = new ProgressBar((double) row.count() / max);
+    private static Node countWithBar(CountRow row, TableView<CountRow> table) {
+        long maxCount = table.getItems().stream().mapToLong(CountRow::count).max().orElse(1);
+        ProgressBar bar = new ProgressBar((double) row.count() / maxCount);
         bar.getStyleClass().add("meter");
         bar.setPrefWidth(70);
         Label count = new Label(String.valueOf(row.count()));

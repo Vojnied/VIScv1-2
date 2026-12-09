@@ -17,23 +17,19 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-/**
- * Sign-in page shown in the main window before the application shell. The
- * "Create account" link opens {@link RegisterDialog}; a successful
- * registration signs the new user in.
- */
+//Sign-in page
 class LoginView {
 
     private final StackPane root = new StackPane();
 
-    LoginView(AuthService auth, String storageLabel, Consumer<User> onSignedIn) {
-        TextField username = new TextField();
-        username.setPromptText("e.g. user");
-        PasswordField password = new PasswordField();
-        password.setPromptText("Your password");
-        Label error = Ui.label("", "form-error");
-        error.managedProperty().bind(error.visibleProperty());
-        error.setVisible(false);
+    LoginView(AuthService authService, String storageLabel, Consumer<User> onSignedIn) {
+        TextField usernameField = new TextField();
+        usernameField.setPromptText("e.g. user");
+        PasswordField passwordField = new PasswordField();
+        passwordField.setPromptText("Your password");
+        Label errorLabel = Ui.label("", "form-error");
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
+        errorLabel.setVisible(false);
 
         Button signIn = new Button("Sign in");
         signIn.getStyleClass().add("primary");
@@ -41,18 +37,18 @@ class LoginView {
         signIn.setMaxWidth(Double.MAX_VALUE);
         signIn.setOnAction(e -> {
             try {
-                onSignedIn.accept(auth.login(username.getText(), password.getText()));
+                onSignedIn.accept(authService.login(usernameField.getText(), passwordField.getText()));
             } catch (RuntimeException ex) {
-                error.setText(ex.getMessage());
-                error.setVisible(true);
-                password.clear();
-                password.requestFocus();
+                errorLabel.setText(ex.getMessage());
+                errorLabel.setVisible(true);
+                passwordField.clear();
+                passwordField.requestFocus();
             }
         });
 
         Hyperlink register = new Hyperlink("Create an account");
         register.setOnAction(e -> {
-            RegisterDialog dialog = Ui.prepare(new RegisterDialog(auth));
+            RegisterDialog dialog = Ui.styleDialog(new RegisterDialog(authService));
             dialog.showAndWait().ifPresent(onSignedIn);
         });
         HBox registerRow = new HBox(4, Ui.label("New here?", "muted"), register);
@@ -66,9 +62,9 @@ class LoginView {
                 logo,
                 Ui.label("Sign in to browse the catalog and manage rentals.", "muted"),
                 gap(6),
-                Ui.label("Username", "form-label"), username,
-                Ui.label("Password", "form-label"), password,
-                error,
+                Ui.label("Username", "form-label"), usernameField,
+                Ui.label("Password", "form-label"), passwordField,
+                errorLabel,
                 gap(4),
                 signIn,
                 registerRow);
@@ -86,7 +82,7 @@ class LoginView {
         root.getChildren().add(column);
         root.sceneProperty().addListener((obs, old, scene) -> {
             if (scene != null) {
-                username.requestFocus();
+                usernameField.requestFocus();
             }
         });
     }

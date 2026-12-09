@@ -1,15 +1,9 @@
 package cz.vsb.fei.jat.domain;
 
-/**
- * A copy together with its derived availability: {@code available} is true
- * when the copy is in good condition and has no open rental item.
- */
+//Copy together with whether it can be rented right now
 public record CopyStatus(MovieCopy copy, boolean available) {
 
-    /**
-     * Human readable state: Available / Rented for good copies, otherwise the
-     * physical condition (Damaged, Retired).
-     */
+    //Text shown in the UI: Available, Rented, Damaged or Retired
     public String label() {
         if (copy.condition() != CopyCondition.GOOD) {
             return copy.condition().dbValue();

@@ -3,8 +3,8 @@ package cz.vsb.fei.jat.service;
 import cz.vsb.fei.jat.domain.Actor;
 import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.CopyCondition;
-import cz.vsb.fei.jat.domain.Format;
 import cz.vsb.fei.jat.domain.CopyStatus;
+import cz.vsb.fei.jat.domain.Format;
 import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+//Movies, copies, actors and genres
 public class CatalogService {
 
     private static final int MIN_RELEASE_YEAR = 1888;
@@ -42,15 +43,12 @@ public class CatalogService {
         }
     }
 
-    /**
-     * The whole catalog with genres, cast and copy availability, read in one
-     * unit of work so the UI does not issue one query per copy.
-     */
+    //All movies with genres, cast and copy availability
     public List<MovieSummary> listCatalog() {
         try (UnitOfWork unit = factory.createUnit()) {
             List<MovieSummary> summaries = new ArrayList<>();
             for (Movie movie : unit.movies().findAll()) {
-                summaries.add(summarize(unit, movie));
+                summaries.add(buildSummary(unit, movie));
             }
             unit.commit();
             return summaries;
@@ -61,7 +59,7 @@ public class CatalogService {
         try (UnitOfWork unit = factory.createUnit()) {
             Movie movie = unit.movies().findById(movieId)
                     .orElseThrow(() -> new NotFoundException("Movie " + movieId + " does not exist"));
-            MovieSummary summary = summarize(unit, movie);
+            MovieSummary summary = buildSummary(unit, movie);
             unit.commit();
             return summary;
         }
@@ -85,7 +83,7 @@ public class CatalogService {
         }
     }
 
-    private static MovieSummary summarize(UnitOfWork unit, Movie movie) {
+    private static MovieSummary buildSummary(UnitOfWork unit, Movie movie) {
         MovieDetail detail = unit.movies().findDetail(movie.id())
                 .orElse(new MovieDetail(movie, List.of(), List.of()));
         Set<Integer> availableIds = unit.copies().findAvailableByMovie(movie.id()).stream()
@@ -132,27 +130,13 @@ public class CatalogService {
         }
     }
 
-    /**
-     * Inserts the movie together with its cast and genre link rows, one row at
-     * a time, inside one unit of work; the aggregate read model is loaded in a
-     * second unit afterwards so both backends see committed data.
-     */
     public MovieDetail addMovie(User actor, Movie movie, List<Integer> actorIds,
                                 List<Integer> genreIds) {
         Authorization.requireAdmin(actor, "add movies");
-        validate(movie);
+        validateMovie(movie);
         Movie saved;
         try (UnitOfWork unit = factory.createUnit()) {
-            for (Integer actorId : actorIds) {
-                unit.actors().findById(actorId)
-                        .orElseThrow(() -> new NotFoundException(
-                                "Actor " + actorId + " does not exist"));
-            }
-            for (Integer genreId : genreIds) {
-                unit.genres().findById(genreId)
-                        .orElseThrow(() -> new NotFoundException(
-                                "Genre " + genreId + " does not exist"));
-            }
+            requireActorsAndGenres(unit, actorIds, genreIds);
             saved = unit.movies().insert(movie);
             for (Integer actorId : actorIds) {
                 unit.movies().addActor(saved.id(), actorId);
@@ -169,19 +153,15 @@ public class CatalogService {
         }
     }
 
-    /**
-     * Rewrites title, year and length and replaces the cast and genres of an
-     * existing movie in one unit of work.
-     */
     public MovieDetail updateMovie(User actor, Movie movie, List<Integer> actorIds,
                                    List<Integer> genreIds) {
         Authorization.requireAdmin(actor, "edit movies");
-        validate(movie);
+        validateMovie(movie);
         try (UnitOfWork unit = factory.createUnit()) {
             if (unit.movies().findById(movie.id()).isEmpty()) {
                 throw new NotFoundException("Movie " + movie.id() + " does not exist");
             }
-            requireLinks(unit, actorIds, genreIds);
+            requireActorsAndGenres(unit, actorIds, genreIds);
             unit.movies().update(movie);
             unit.movies().removeActors(movie.id());
             unit.movies().removeGenres(movie.id());
@@ -196,10 +176,7 @@ public class CatalogService {
         return getMovieDetail(movie.id());
     }
 
-    /**
-     * Deletes a movie that has no copies. A movie with copies has rental
-     * history, so its copies are retired instead of deleting it.
-     */
+    //Deletes a movie that has no copies
     public void deleteMovie(User actor, int movieId) {
         Authorization.requireAdmin(actor, "delete movies");
         try (UnitOfWork unit = factory.createUnit()) {
@@ -216,9 +193,6 @@ public class CatalogService {
         }
     }
 
-    /**
-     * Adds a new copy in good condition to a branch.
-     */
     public MovieCopy addCopy(User actor, int movieId, int branchId, Format format) {
         Authorization.requireAdmin(actor, "add copies");
         if (format == null) {
@@ -235,11 +209,7 @@ public class CatalogService {
         }
     }
 
-    /**
-     * Moves a copy to another branch and/or changes its condition (repair a
-     * damaged copy, retire it). A copy that is rented out must be returned
-     * first.
-     */
+    //Moves a copy to another branch or changes its condition
     public MovieCopy updateCopy(User actor, int copyId, int branchId, CopyCondition condition) {
         Authorization.requireAdmin(actor, "edit copies");
         if (condition == null) {
@@ -280,15 +250,15 @@ public class CatalogService {
         if (name == null || name.isBlank()) {
             throw new BusinessRuleException("Genre name must not be blank");
         }
-        String clean = name.trim();
+        String genreName = name.trim();
         try (UnitOfWork unit = factory.createUnit()) {
             boolean exists = unit.genres().findAll().stream()
-                    .anyMatch(g -> g.name().toLowerCase(Locale.ROOT)
-                            .equals(clean.toLowerCase(Locale.ROOT)));
+                    .anyMatch(genre -> genre.name().toLowerCase(Locale.ROOT)
+                            .equals(genreName.toLowerCase(Locale.ROOT)));
             if (exists) {
-                throw new BusinessRuleException("Genre \"" + clean + "\" already exists");
+                throw new BusinessRuleException("Genre \"" + genreName + "\" already exists");
             }
-            Genre saved = unit.genres().insert(new Genre(0, clean));
+            Genre saved = unit.genres().insert(new Genre(0, genreName));
             unit.commit();
             return saved;
         }
@@ -303,7 +273,8 @@ public class CatalogService {
                 .orElseThrow(() -> new NotFoundException("Branch " + branchId + " does not exist"));
     }
 
-    private static void requireLinks(UnitOfWork unit, List<Integer> actorIds, List<Integer> genreIds) {
+    private static void requireActorsAndGenres(UnitOfWork unit, List<Integer> actorIds,
+                                               List<Integer> genreIds) {
         for (Integer actorId : actorIds) {
             unit.actors().findById(actorId)
                     .orElseThrow(() -> new NotFoundException("Actor " + actorId + " does not exist"));
@@ -318,7 +289,7 @@ public class CatalogService {
         return ids.stream().distinct().toList();
     }
 
-    private void validate(Movie movie) {
+    private void validateMovie(Movie movie) {
         if (movie.title() == null || movie.title().isBlank()) {
             throw new BusinessRuleException("Movie title must not be blank");
         }

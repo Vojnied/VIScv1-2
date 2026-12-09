@@ -15,49 +15,47 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/**
- * Edits the name and phone of an existing customer.
- */
+//Form for editing a customer
 class CustomerDialog extends Dialog<Customer> {
 
-    CustomerDialog(CustomerService customers, User actor, Customer customer) {
-        Ui.prepare(this);
+    CustomerDialog(CustomerService customerService, User actor, Customer customer) {
+        Ui.styleDialog(this);
         setTitle("Edit customer");
         setHeaderText("Edit customer #" + customer.id());
 
-        TextField first = new TextField(customer.firstName());
-        TextField last = new TextField(customer.lastName());
-        TextField phone = new TextField(customer.phone() == null ? "" : customer.phone());
-        phone.setPromptText("optional");
+        TextField firstNameField = new TextField(customer.firstName());
+        TextField lastNameField = new TextField(customer.lastName());
+        TextField phoneField = new TextField(customer.phone() == null ? "" : customer.phone());
+        phoneField.setPromptText("optional");
         GridPane grid = new GridPane();
         grid.setHgap(14);
         grid.setVgap(8);
-        grid.addRow(0, Ui.label("First name *", "form-label"), first);
-        grid.addRow(1, Ui.label("Last name *", "form-label"), last);
-        grid.addRow(2, Ui.label("Phone", "form-label"), phone);
-        GridPane.setHgrow(first, Priority.ALWAYS);
+        grid.addRow(0, Ui.label("First name *", "form-label"), firstNameField);
+        grid.addRow(1, Ui.label("Last name *", "form-label"), lastNameField);
+        grid.addRow(2, Ui.label("Phone", "form-label"), phoneField);
+        GridPane.setHgrow(firstNameField, Priority.ALWAYS);
 
-        Label error = Ui.label("", "form-error");
-        error.managedProperty().bind(error.visibleProperty());
-        error.setVisible(false);
-        VBox content = new VBox(12, grid, error);
+        Label errorLabel = Ui.label("", "form-error");
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
+        errorLabel.setVisible(false);
+        VBox content = new VBox(12, grid, errorLabel);
         content.setPrefWidth(380);
         getDialogPane().setContent(content);
 
-        ButtonType save = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
-        getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
-        Button saveButton = (Button) getDialogPane().lookupButton(save);
+        ButtonType saveType = new ButtonType("Save", ButtonBar.ButtonData.OK_DONE);
+        getDialogPane().getButtonTypes().addAll(saveType, ButtonType.CANCEL);
+        Button saveButton = (Button) getDialogPane().lookupButton(saveType);
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
             try {
-                String phoneText = phone.getText().isBlank() ? null : phone.getText().trim();
-                setResult(customers.updateCustomer(actor, new Customer(customer.id(),
-                        first.getText().trim(), last.getText().trim(), phoneText)));
+                String phoneText = phoneField.getText().isBlank() ? null : phoneField.getText().trim();
+                setResult(customerService.updateCustomer(actor, new Customer(customer.id(),
+                        firstNameField.getText().trim(), lastNameField.getText().trim(), phoneText)));
             } catch (RuntimeException e) {
-                error.setText(e.getMessage());
-                error.setVisible(true);
+                errorLabel.setText(e.getMessage());
+                errorLabel.setVisible(true);
                 event.consume();
             }
         });
-        setResultConverter(buttonType -> buttonType == save ? getResult() : null);
+        setResultConverter(buttonType -> buttonType == saveType ? getResult() : null);
     }
 }

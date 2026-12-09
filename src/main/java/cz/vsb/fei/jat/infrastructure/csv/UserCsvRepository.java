@@ -1,5 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
+import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.domain.UserRole;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
@@ -64,7 +65,7 @@ public class UserCsvRepository implements UserRepository {
                 ? null : String.valueOf(user.customerId()));
         row.put("employee_id", user.employeeId() == null
                 ? null : String.valueOf(user.employeeId()));
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(User.class, id, user.withId(id));
     }
 
@@ -89,10 +90,10 @@ public class UserCsvRepository implements UserRepository {
         Map<String, String> row = rows.stream()
                 .filter(r -> CsvLoader.integer(r, "user_id") == userId)
                 .findFirst()
-                .orElseThrow(() -> new cz.vsb.fei.jat.domain.NotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "User " + userId + " does not exist"));
         row.put("password", password);
-        unit.replace(TABLE, rows);
+        unit.stageReplace(TABLE, rows);
         identityMap.remove(User.class, userId);
     }
 }

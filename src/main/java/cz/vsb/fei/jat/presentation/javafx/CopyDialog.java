@@ -24,33 +24,26 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/**
- * Administrator dialog for one copy: add a new copy of a movie (format and
- * branch), or move an existing copy to another branch and change its
- * condition (repair a damaged copy, retire it).
- */
+//Form for adding or editing a copy
 class CopyDialog extends Dialog<MovieCopy> {
 
-    /**
-     * @param movie movie of a new copy
-     * @param existing the copy to edit, or null to add a new copy of {@code movie}
-     */
-    CopyDialog(CatalogService catalog, User actor, List<RentalBranch> branches, Movie movie,
+    CopyDialog(CatalogService catalogService, User actor, List<RentalBranch> branches, Movie movie,
                CopyStatus existing) {
-        Ui.prepare(this);
+        Ui.styleDialog(this);
         boolean editing = existing != null;
         setTitle(editing ? "Edit copy" : "Add copy");
         setHeaderText(editing ? "Copy #" + existing.copy().id() + " of \u201c" + movie.title() + "\u201d"
                 : "New copy of \u201c" + movie.title() + "\u201d");
 
-        ComboBox<Format> format = new ComboBox<>(FXCollections.observableArrayList(Format.values()));
-        Ui.textCells(format, f -> f.dbValue() + "  \u00b7  " + Ui.money(PriceList.priceFor(f)) + " per rental");
-        ComboBox<RentalBranch> branch = new ComboBox<>(FXCollections.observableArrayList(branches));
-        Ui.textCells(branch, RentalBranch::name);
-        ComboBox<CopyCondition> condition = new ComboBox<>(
+        ComboBox<Format> formatBox = new ComboBox<>(FXCollections.observableArrayList(Format.values()));
+        Ui.textCells(formatBox, format -> format.dbValue() + "  \u00b7  "
+                + Ui.money(PriceList.priceFor(format)) + " per rental");
+        ComboBox<RentalBranch> branchBox = new ComboBox<>(FXCollections.observableArrayList(branches));
+        Ui.textCells(branchBox, RentalBranch::name);
+        ComboBox<CopyCondition> conditionBox = new ComboBox<>(
                 FXCollections.observableArrayList(CopyCondition.values()));
-        Ui.textCells(condition, CopyCondition::dbValue);
-        for (ComboBox<?> box : List.of(format, branch, condition)) {
+        Ui.textCells(conditionBox, CopyCondition::dbValue);
+        for (ComboBox<?> box : List.of(formatBox, branchBox, conditionBox)) {
             box.setMaxWidth(Double.MAX_VALUE);
         }
 
@@ -59,52 +52,53 @@ class CopyDialog extends Dialog<MovieCopy> {
         grid.setVgap(8);
         if (editing) {
             MovieCopy copy = existing.copy();
-            branches.stream().filter(b -> b.id() == copy.branch().id()).findFirst()
-                    .ifPresent(branch::setValue);
-            condition.setValue(copy.condition());
+            branches.stream().filter(branch -> branch.id() == copy.branch().id()).findFirst()
+                    .ifPresent(branchBox::setValue);
+            conditionBox.setValue(copy.condition());
             grid.addRow(0, Ui.label("Format", "form-label"), new Label(copy.format().dbValue()));
-            grid.addRow(1, Ui.label("Branch", "form-label"), branch);
-            grid.addRow(2, Ui.label("Condition", "form-label"), condition);
+            grid.addRow(1, Ui.label("Branch", "form-label"), branchBox);
+            grid.addRow(2, Ui.label("Condition", "form-label"), conditionBox);
             grid.addRow(3, Ui.label("State now", "form-label"), Ui.copyPill(existing));
         } else {
-            format.setValue(Format.DVD);
+            formatBox.setValue(Format.DVD);
             if (!branches.isEmpty()) {
-                branch.setValue(branches.get(0));
+                branchBox.setValue(branches.get(0));
             }
-            grid.addRow(0, Ui.label("Format", "form-label"), format);
-            grid.addRow(1, Ui.label("Branch", "form-label"), branch);
+            grid.addRow(0, Ui.label("Format", "form-label"), formatBox);
+            grid.addRow(1, Ui.label("Branch", "form-label"), branchBox);
         }
-        GridPane.setHgrow(branch, Priority.ALWAYS);
+        GridPane.setHgrow(branchBox, Priority.ALWAYS);
 
-        Label error = Ui.label("", "form-error");
-        error.managedProperty().bind(error.visibleProperty());
-        error.setVisible(false);
+        Label errorLabel = Ui.label("", "form-error");
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
+        errorLabel.setVisible(false);
         Label hint = Ui.label(editing
                 ? "Damaged and Retired copies cannot be rented. A rented copy can be changed after it is returned."
                 : "A new copy starts in Good condition and is available right away.", "hint");
         hint.setWrapText(true);
-        VBox content = new VBox(12, grid, hint, error);
+        VBox content = new VBox(12, grid, hint, errorLabel);
         content.setPrefWidth(420);
         getDialogPane().setContent(content);
 
-        ButtonType save = new ButtonType(editing ? "Save" : "Add copy", ButtonBar.ButtonData.OK_DONE);
-        getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
-        Button saveButton = (Button) getDialogPane().lookupButton(save);
+        ButtonType saveType = new ButtonType(editing ? "Save" : "Add copy", ButtonBar.ButtonData.OK_DONE);
+        getDialogPane().getButtonTypes().addAll(saveType, ButtonType.CANCEL);
+        Button saveButton = (Button) getDialogPane().lookupButton(saveType);
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
             try {
-                if (branch.getValue() == null) {
+                if (branchBox.getValue() == null) {
                     throw new IllegalArgumentException("Choose a branch.");
                 }
+                int branchId = branchBox.getValue().id();
                 setResult(editing
-                        ? catalog.updateCopy(actor, existing.copy().id(), branch.getValue().id(),
-                                condition.getValue())
-                        : catalog.addCopy(actor, movie.id(), branch.getValue().id(), format.getValue()));
+                        ? catalogService.updateCopy(actor, existing.copy().id(), branchId,
+                                conditionBox.getValue())
+                        : catalogService.addCopy(actor, movie.id(), branchId, formatBox.getValue()));
             } catch (RuntimeException e) {
-                error.setText(e.getMessage());
-                error.setVisible(true);
+                errorLabel.setText(e.getMessage());
+                errorLabel.setVisible(true);
                 event.consume();
             }
         });
-        setResultConverter(buttonType -> buttonType == save ? getResult() : null);
+        setResultConverter(buttonType -> buttonType == saveType ? getResult() : null);
     }
 }

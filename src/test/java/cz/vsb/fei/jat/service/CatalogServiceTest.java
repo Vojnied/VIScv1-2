@@ -121,19 +121,17 @@ class CatalogServiceTest {
         assertEquals(10, added.id());
         assertTrue(service.isCopyAvailable(10));
 
-        // copy 3 is damaged: repair it and move it to Ostrava
         service.updateCopy(TestUsers.ADMIN, 3, 1, cz.vsb.fei.jat.domain.CopyCondition.GOOD);
         assertTrue(service.isCopyAvailable(3));
         assertEquals("Ostrava", service.getMovieSummary(1).copies().get(2).copy().branch().name());
 
-        // copy 1 is rented out and cannot be changed until it is returned
         assertThrows(BusinessRuleException.class, () -> service.updateCopy(TestUsers.ADMIN, 1, 2,
                 cz.vsb.fei.jat.domain.CopyCondition.GOOD));
         assertThrows(BusinessRuleException.class, () -> service.updateCopy(TestUsers.ADMIN, 1, 1,
                 cz.vsb.fei.jat.domain.CopyCondition.RETIRED));
 
         service.updateCopy(TestUsers.ADMIN, 2, 1, cz.vsb.fei.jat.domain.CopyCondition.RETIRED);
-        assertEquals(1, service.listAvailableCopies(1).size()); // copy 3 only
+        assertEquals(1, service.listAvailableCopies(1).size());
 
         assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
                 () -> service.addCopy(TestUsers.user(1), 5, 1, cz.vsb.fei.jat.domain.Format.DVD));

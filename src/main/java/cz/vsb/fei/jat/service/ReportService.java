@@ -25,15 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Read-only statistics for administrators, computed from the rentals the
- * repositories already return (no extra tables or queries).
- * <p>
- * Counting rule: a rental item row is a billed item (its price is revenue).
- * Cancelling deletes the items that were not returned, so a cancelled rental
- * contributes only the items the customer really had; a rental counts when
- * it has at least one billed item.
- */
+//Dashboard and period reports for administrators
 public class ReportService {
 
     private static final int MONTHS_IN_CHART = 6;
@@ -58,37 +50,38 @@ public class ReportService {
         try (UnitOfWork unit = factory.createUnit()) {
             List<Rental> rentals = unit.rentals().findAll();
             List<MovieCopy> copies = unit.copies().findAll();
-            long customers = unit.customers().findAll().size();
+            long customerCount = unit.customers().findAll().size();
 
-            List<Rental> monthRentals = rentals.stream()
-                    .filter(r -> YearMonth.from(r.rentalDate()).equals(thisMonth))
-                    .filter(r -> !r.items().isEmpty())
+            List<Rental> rentalsThisMonth = rentals.stream()
+                    .filter(rental -> YearMonth.from(rental.rentalDate()).equals(thisMonth))
+                    .filter(rental -> !rental.items().isEmpty())
                     .toList();
-            List<Rental> active = rentals.stream()
-                    .filter(r -> r.status() == RentalStatus.ACTIVE).toList();
-            long itemsOut = active.stream().flatMap(r -> r.items().stream())
-                    .filter(i -> !i.isReturned()).count();
-            long inService = copies.stream()
-                    .filter(c -> c.condition() != CopyCondition.RETIRED).count();
-            long available = copies.stream()
-                    .filter(c -> unit.copies().isAvailable(c.id())).count();
+            List<Rental> activeRentals = rentals.stream()
+                    .filter(rental -> rental.status() == RentalStatus.ACTIVE).toList();
+            long itemsOut = activeRentals.stream().flatMap(rental -> rental.items().stream())
+                    .filter(item -> !item.isReturned()).count();
+            long copiesInService = copies.stream()
+                    .filter(copy -> copy.condition() != CopyCondition.RETIRED).count();
+            long copiesAvailable = copies.stream()
+                    .filter(copy -> unit.copies().isAvailable(copy.id())).count();
 
-            Map<String, CountRow> byMonth = new LinkedHashMap<>();
-            for (int i = MONTHS_IN_CHART - 1; i >= 0; i--) {
-                String label = thisMonth.minusMonths(i).toString();
-                byMonth.put(label, new CountRow(label, 0, BigDecimal.ZERO));
+            Map<String, CountRow> revenueByMonth = new LinkedHashMap<>();
+            for (int monthsAgo = MONTHS_IN_CHART - 1; monthsAgo >= 0; monthsAgo--) {
+                String month = thisMonth.minusMonths(monthsAgo).toString();
+                revenueByMonth.put(month, new CountRow(month, 0, BigDecimal.ZERO));
             }
             for (Rental rental : rentals) {
-                String label = YearMonth.from(rental.rentalDate()).toString();
-                if (byMonth.containsKey(label)) {
+                String month = YearMonth.from(rental.rentalDate()).toString();
+                if (revenueByMonth.containsKey(month)) {
                     for (RentalItem item : rental.items()) {
-                        byMonth.merge(label, new CountRow(label, 1, item.price()), ReportService::add);
+                        revenueByMonth.merge(month, new CountRow(month, 1, item.price()),
+                                ReportService::combine);
                     }
                 }
             }
 
             List<OverdueItem> overdue = new ArrayList<>();
-            for (Rental rental : active) {
+            for (Rental rental : activeRentals) {
                 for (RentalItem item : rental.items()) {
                     if (item.isOverdue(today)) {
                         overdue.add(new OverdueItem(rental, item,
@@ -99,18 +92,18 @@ public class ReportService {
             overdue.sort(Comparator.comparingLong(OverdueItem::daysOverdue).reversed());
 
             Dashboard dashboard = new Dashboard(
-                    sum(monthRentals),
-                    monthRentals.size(),
-                    active.size(),
+                    totalRevenue(rentalsThisMonth),
+                    rentalsThisMonth.size(),
+                    activeRentals.size(),
                     itemsOut,
-                    customers,
-                    available,
-                    inService,
-                    new ArrayList<>(byMonth.values()),
-                    group(rentals, (r, i) -> i.copy().movie().title()).stream()
+                    customerCount,
+                    copiesAvailable,
+                    copiesInService,
+                    new ArrayList<>(revenueByMonth.values()),
+                    groupItemsBy(rentals, (rental, item) -> item.copy().movie().title()).stream()
                             .limit(TOP_MOVIES).toList(),
-                    group(rentals, (r, i) -> i.copy().format().dbValue()),
-                    group(rentals, (r, i) -> r.branch().name()),
+                    groupItemsBy(rentals, (rental, item) -> item.copy().format().dbValue()),
+                    groupItemsBy(rentals, (rental, item) -> rental.branch().name()),
                     overdue);
             unit.commit();
             return dashboard;
@@ -127,67 +120,65 @@ public class ReportService {
         }
         try (UnitOfWork unit = factory.createUnit()) {
             List<Rental> rentals = unit.rentals().findAll().stream()
-                    .filter(r -> !r.rentalDate().isBefore(from) && !r.rentalDate().isAfter(to))
-                    .filter(r -> !r.items().isEmpty())
+                    .filter(rental -> !rental.rentalDate().isBefore(from)
+                            && !rental.rentalDate().isAfter(to))
+                    .filter(rental -> !rental.items().isEmpty())
                     .toList();
             Report report = new Report(
                     from, to,
                     rentals.size(),
-                    rentals.stream().mapToLong(r -> r.items().size()).sum(),
-                    sum(rentals),
-                    group(rentals, (r, i) -> i.copy().movie().title()),
-                    group(rentals, (r, i) -> r.customer().firstName() + " "
-                            + r.customer().lastName() + " (#" + r.customer().id() + ")"),
-                    group(rentals, (r, i) -> r.employee().firstName() + " "
-                            + r.employee().lastName() + " (" + r.employee().branch().name() + ")"),
-                    group(rentals, (r, i) -> r.branch().name()));
+                    rentals.stream().mapToLong(rental -> rental.items().size()).sum(),
+                    totalRevenue(rentals),
+                    groupItemsBy(rentals, (rental, item) -> item.copy().movie().title()),
+                    groupItemsBy(rentals, (rental, item) -> rental.customer().firstName() + " "
+                            + rental.customer().lastName() + " (#" + rental.customer().id() + ")"),
+                    groupItemsBy(rentals, (rental, item) -> rental.employee().firstName() + " "
+                            + rental.employee().lastName() + " (" + rental.employee().branch().name() + ")"),
+                    groupItemsBy(rentals, (rental, item) -> rental.branch().name()));
             unit.commit();
             return report;
         }
     }
 
-    /**
-     * The report as a semicolon-separated text (opens directly in a Czech
-     * Excel); the UI saves it to a file the user chooses.
-     */
+    //Report as CSV text for the export
     public static String toCsv(Report report) {
         StringBuilder csv = new StringBuilder();
         csv.append("Report;").append(report.from()).append(';').append(report.to()).append('\n');
         csv.append("Rentals;").append(report.rentals()).append('\n');
         csv.append("Items;").append(report.items()).append('\n');
         csv.append("Revenue;").append(report.revenue().toPlainString()).append('\n');
-        section(csv, "Movie", report.movies());
-        section(csv, "Customer", report.customers());
-        section(csv, "Employee", report.employees());
-        section(csv, "Branch", report.branches());
+        appendSection(csv, "Movie", report.movies());
+        appendSection(csv, "Customer", report.customers());
+        appendSection(csv, "Employee", report.employees());
+        appendSection(csv, "Branch", report.branches());
         return csv.toString();
     }
 
-    private static void section(StringBuilder csv, String title, List<CountRow> rows) {
+    private static void appendSection(StringBuilder csv, String title, List<CountRow> rows) {
         csv.append('\n').append(title).append(";Items;Revenue\n");
         for (CountRow row : rows) {
-            csv.append(quote(row.label())).append(';').append(row.count()).append(';')
+            csv.append(csvValue(row.label())).append(';').append(row.count()).append(';')
                     .append(row.amount().toPlainString()).append('\n');
         }
     }
 
-    private static String quote(String value) {
+    private static String csvValue(String value) {
         if (value.contains(";") || value.contains("\"") || value.contains("\n")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;
     }
 
-    private interface ItemKey {
+    private interface ItemLabel {
         String of(Rental rental, RentalItem item);
     }
 
-    private static List<CountRow> group(List<Rental> rentals, ItemKey key) {
+    private static List<CountRow> groupItemsBy(List<Rental> rentals, ItemLabel itemLabel) {
         Map<String, CountRow> rows = new LinkedHashMap<>();
         for (Rental rental : rentals) {
             for (RentalItem item : rental.items()) {
-                String label = key.of(rental, item);
-                rows.merge(label, new CountRow(label, 1, item.price()), ReportService::add);
+                String label = itemLabel.of(rental, item);
+                rows.merge(label, new CountRow(label, 1, item.price()), ReportService::combine);
             }
         }
         List<CountRow> sorted = new ArrayList<>(rows.values());
@@ -197,12 +188,12 @@ public class ReportService {
         return sorted;
     }
 
-    private static CountRow add(CountRow a, CountRow b) {
-        return new CountRow(a.label(), a.count() + b.count(), a.amount().add(b.amount()));
+    private static CountRow combine(CountRow first, CountRow second) {
+        return new CountRow(first.label(), first.count() + second.count(),
+                first.amount().add(second.amount()));
     }
 
-    private static BigDecimal sum(List<Rental> rentals) {
+    private static BigDecimal totalRevenue(List<Rental> rentals) {
         return rentals.stream().map(Rental::totalPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
-
 }

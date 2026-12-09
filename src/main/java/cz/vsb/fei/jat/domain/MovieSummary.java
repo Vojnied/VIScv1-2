@@ -2,10 +2,7 @@ package cz.vsb.fei.jat.domain;
 
 import java.util.List;
 
-/**
- * Read model of one catalog entry: the movie, its genres and cast and every
- * copy with its availability. Built in one unit of work for the catalog view.
- */
+//Catalog entry: movie with its genres, cast and copies
 public record MovieSummary(Movie movie, List<Genre> genres, List<Actor> actors,
                            List<CopyStatus> copies) {
 

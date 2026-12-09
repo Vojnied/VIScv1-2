@@ -8,6 +8,7 @@ import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieSummary;
 import cz.vsb.fei.jat.domain.PriceList;
 import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
@@ -33,18 +34,16 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-/**
- * Movie catalog: searchable and filterable grid of movie cards, a detail
- * panel for the selected movie (genres, cast, copies with availability) with
- * a "Rent" shortcut, and for administrators an "Add movie" dialog.
- */
+//Movie catalog with filters and the detail of the selected movie
 class MoviesView implements View {
 
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
@@ -52,15 +51,15 @@ class MoviesView implements View {
     private static final String ALL_FORMATS = "All formats";
     private static final String ALL_BRANCHES = "All branches";
 
-    private final CatalogService catalog;
-    private final CustomerService customers;
-    private final RentalService rentals;
+    private final CatalogService catalogService;
+    private final CustomerService customerService;
+    private final RentalService rentalService;
     private final User actor;
 
     private final VBox pane = new VBox();
     private final FlowPane grid = new FlowPane(14, 14);
-    private final VBox detail = new VBox(12);
-    private final TextField search = new TextField();
+    private final VBox detailPanel = new VBox(12);
+    private final TextField searchField = new TextField();
     private final ComboBox<String> genreFilter = new ComboBox<>();
     private final ComboBox<String> formatFilter = new ComboBox<>();
     private final ComboBox<String> branchFilter = new ComboBox<>();
@@ -68,15 +67,15 @@ class MoviesView implements View {
     private final Label resultCount = Ui.label("", "muted");
     private final Map<Integer, Node> cards = new LinkedHashMap<>();
 
-    private List<MovieSummary> all = List.of();
+    private List<MovieSummary> allMovies = List.of();
     private Integer selectedId;
     private Runnable changeListener;
 
-    MoviesView(CatalogService catalog, CustomerService customers, RentalService rentals,
-               User actor) {
-        this.catalog = catalog;
-        this.customers = customers;
-        this.rentals = rentals;
+    MoviesView(CatalogService catalogService, CustomerService customerService,
+               RentalService rentalService, User actor) {
+        this.catalogService = catalogService;
+        this.customerService = customerService;
+        this.rentalService = rentalService;
         this.actor = actor;
 
         Button refresh = new Button("Refresh", Ui.icon(Ui.Icons.REFRESH, 16));
@@ -92,12 +91,12 @@ class MoviesView implements View {
                 "Browse movies, check which copies are available and rent them.",
                 actions.toArray(Node[]::new));
 
-        StackPane searchBox = Ui.searchField(search, "Search by title or actor");
+        StackPane searchBox = Ui.searchField(searchField, "Search by title or actor");
         searchBox.setPrefWidth(240);
         searchBox.setMinWidth(160);
         HBox.setHgrow(searchBox, Priority.ALWAYS);
-        availableOnly.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
-        resultCount.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        availableOnly.setMinWidth(Region.USE_PREF_SIZE);
+        resultCount.setMinWidth(Region.USE_PREF_SIZE);
         for (ComboBox<String> box : List.of(genreFilter, formatFilter, branchFilter)) {
             box.setPrefWidth(132);
             box.setMinWidth(110);
@@ -108,7 +107,7 @@ class MoviesView implements View {
             formatFilter.getItems().add(format.dbValue());
         }
         formatFilter.setValue(ALL_FORMATS);
-        search.textProperty().addListener((obs, old, value) -> applyFilter());
+        searchField.textProperty().addListener((obs, old, value) -> applyFilter());
         availableOnly.selectedProperty().addListener((obs, old, value) -> applyFilter());
         HBox filters = new HBox(10, searchBox, genreFilter, formatFilter, branchFilter,
                 availableOnly, resultCount);
@@ -119,10 +118,10 @@ class MoviesView implements View {
         gridScroll.setFitToWidth(true);
         gridScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
 
-        detail.getStyleClass().add("card");
-        detail.setPrefWidth(360);
-        detail.setMinWidth(360);
-        ScrollPane detailScroll = new ScrollPane(detail);
+        detailPanel.getStyleClass().add("card");
+        detailPanel.setPrefWidth(360);
+        detailPanel.setMinWidth(360);
+        ScrollPane detailScroll = new ScrollPane(detailPanel);
         detailScroll.setFitToWidth(true);
         detailScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         detailScroll.setMinWidth(372);
@@ -151,11 +150,12 @@ class MoviesView implements View {
 
     @Override
     public void refresh() {
-        all = catalog.listCatalog();
-        refillCombo(genreFilter, ALL_GENRES, all.stream()
-                .flatMap(s -> s.genres().stream()).map(Genre::name).toList());
-        refillCombo(branchFilter, ALL_BRANCHES, all.stream()
-                .flatMap(s -> s.copies().stream()).map(c -> c.copy().branch().name()).toList());
+        allMovies = catalogService.listCatalog();
+        refillCombo(genreFilter, ALL_GENRES, allMovies.stream()
+                .flatMap(summary -> summary.genres().stream()).map(Genre::name).toList());
+        refillCombo(branchFilter, ALL_BRANCHES, allMovies.stream()
+                .flatMap(summary -> summary.copies().stream())
+                .map(copyStatus -> copyStatus.copy().branch().name()).toList());
         applyFilter();
     }
 
@@ -169,40 +169,41 @@ class MoviesView implements View {
     }
 
     private void applyFilter() {
-        List<MovieSummary> visible = all.stream().filter(this::matches).toList();
+        List<MovieSummary> visible = allMovies.stream().filter(this::matchesFilters).toList();
         cards.clear();
         grid.getChildren().clear();
         for (MovieSummary summary : visible) {
-            Node card = card(summary);
+            Node card = movieCard(summary);
             cards.put(summary.movie().id(), card);
             grid.getChildren().add(card);
         }
         if (visible.isEmpty()) {
-            Label empty = Ui.label(all.isEmpty() ? "The catalog is empty."
+            Label empty = Ui.label(allMovies.isEmpty() ? "The catalog is empty."
                     : "No movie matches the filters.", "empty-state");
             empty.setPadding(new Insets(30, 10, 10, 10));
             grid.getChildren().add(empty);
         }
-        resultCount.setText(visible.size() + " of " + all.size() + " movies");
-        MovieSummary selected = all.stream()
-                .filter(s -> Objects.equals(s.movie().id(), selectedId))
+        resultCount.setText(visible.size() + " of " + allMovies.size() + " movies");
+        MovieSummary selected = allMovies.stream()
+                .filter(summary -> Objects.equals(summary.movie().id(), selectedId))
                 .findFirst().orElse(null);
         showDetail(selected);
     }
 
-    private boolean matches(MovieSummary summary) {
-        String text = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
-        if (!text.isEmpty()) {
-            boolean inTitle = summary.movie().title().toLowerCase(Locale.ROOT).contains(text);
-            boolean inCast = summary.actors().stream().anyMatch(a ->
-                    (a.firstName() + " " + a.lastName()).toLowerCase(Locale.ROOT).contains(text));
+    private boolean matchesFilters(MovieSummary summary) {
+        String query = searchField.getText() == null ? ""
+                : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        if (!query.isEmpty()) {
+            boolean inTitle = summary.movie().title().toLowerCase(Locale.ROOT).contains(query);
+            boolean inCast = summary.actors().stream().anyMatch(castMember ->
+                    (castMember.firstName() + " " + castMember.lastName()).toLowerCase(Locale.ROOT).contains(query));
             if (!inTitle && !inCast) {
                 return false;
             }
         }
         String genre = genreFilter.getValue();
         if (genre != null && !genre.equals(ALL_GENRES)
-                && summary.genres().stream().noneMatch(g -> g.name().equals(genre))) {
+                && summary.genres().stream().noneMatch(movieGenre -> movieGenre.name().equals(genre))) {
             return false;
         }
         String format = formatFilter.getValue();
@@ -212,25 +213,24 @@ class MoviesView implements View {
         if (anyFormat && anyBranch && !availableOnly.isSelected()) {
             return true;
         }
-        // format / branch / availability must all hold for at least one copy
-        return summary.copies().stream().anyMatch(c ->
-                (anyFormat || c.copy().format().dbValue().equals(format))
-                        && (anyBranch || c.copy().branch().name().equals(branch))
-                        && (!availableOnly.isSelected() || c.available()));
+        return summary.copies().stream().anyMatch(copyStatus ->
+                (anyFormat || copyStatus.copy().format().dbValue().equals(format))
+                        && (anyBranch || copyStatus.copy().branch().name().equals(branch))
+                        && (!availableOnly.isSelected() || copyStatus.available()));
     }
 
-    private Node card(MovieSummary summary) {
+    private Node movieCard(MovieSummary summary) {
         Movie movie = summary.movie();
         Label title = Ui.label(movie.title(), "movie-card-title");
         title.setWrapText(true);
-        Label meta = Ui.label(meta(movie), "muted");
+        Label yearAndLength = Ui.label(yearAndLength(movie), "muted");
         Label genres = Ui.label(summary.genres().isEmpty() ? " "
                 : summary.genres().stream().map(Genre::name).collect(Collectors.joining(", ")), "hint");
         int available = summary.availableCount();
         Label availability = available > 0
                 ? Ui.pill(available + " of " + summary.copies().size() + " available", "success")
                 : Ui.pill(summary.copies().isEmpty() ? "No copies" : "Not available", "muted");
-        VBox body = new VBox(4, title, meta, genres, availability);
+        VBox body = new VBox(4, title, yearAndLength, genres, availability);
         body.getStyleClass().add("movie-card-body");
 
         VBox card = new VBox(Ui.poster(movie.id(), movie.title(), 104, false), body);
@@ -238,18 +238,18 @@ class MoviesView implements View {
         card.setPrefWidth(172);
         card.setMaxWidth(172);
         card.pseudoClassStateChanged(SELECTED, Objects.equals(movie.id(), selectedId));
-        card.setOnMouseClicked(e -> select(summary));
+        card.setOnMouseClicked(e -> selectMovie(summary));
         return card;
     }
 
-    private void select(MovieSummary summary) {
+    private void selectMovie(MovieSummary summary) {
         selectedId = summary.movie().id();
         cards.forEach((id, card) -> card.pseudoClassStateChanged(SELECTED, id.equals(selectedId)));
         showDetail(summary);
     }
 
     private void showDetail(MovieSummary summary) {
-        detail.getChildren().clear();
+        detailPanel.getChildren().clear();
         if (summary == null) {
             Label empty = Ui.label("Select a movie to see its genres, cast and copies.", "empty-state");
             empty.setWrapText(true);
@@ -257,7 +257,7 @@ class MoviesView implements View {
             box.setAlignment(Pos.CENTER);
             box.setPadding(new Insets(60, 16, 60, 16));
             box.getStyleClass().add("muted");
-            detail.getChildren().add(box);
+            detailPanel.getChildren().add(box);
             return;
         }
         Movie movie = summary.movie();
@@ -276,8 +276,8 @@ class MoviesView implements View {
         if (summary.actors().isEmpty()) {
             cast.getChildren().add(Ui.label("No cast recorded", "muted"));
         }
-        for (Actor a : summary.actors()) {
-            cast.getChildren().add(new Label(a.firstName() + " " + a.lastName()));
+        for (Actor castMember : summary.actors()) {
+            cast.getChildren().add(new Label(castMember.firstName() + " " + castMember.lastName()));
         }
 
         VBox copies = new VBox(6);
@@ -286,15 +286,14 @@ class MoviesView implements View {
         }
         for (CopyStatus status : summary.copies()) {
             Label format = Ui.label(status.copy().format().dbValue(), "copy-format");
-            Label where = Ui.label(status.copy().branch().name() + "  \u00b7  #"
+            Label location = Ui.label(status.copy().branch().name() + "  \u00b7  #"
                     + status.copy().id(), "muted");
             Label price = Ui.label(Ui.money(PriceList.priceFor(status.copy().format())), "muted");
-            HBox row = new HBox(8, format, where, Ui.spacer(), price, Ui.copyPill(status));
+            HBox row = new HBox(8, format, location, Ui.spacer(), price, Ui.copyPill(status));
             row.getStyleClass().add("copy-row");
             if (actor.isAdmin()) {
                 row.getStyleClass().add("copy-row-editable");
-                javafx.scene.control.Tooltip.install(row,
-                        new javafx.scene.control.Tooltip("Click to move, repair or retire this copy"));
+                Tooltip.install(row, new Tooltip("Click to move, repair or retire this copy"));
                 row.setOnMouseClicked(e -> editCopy(summary, status));
             }
             copies.getChildren().add(row);
@@ -304,7 +303,7 @@ class MoviesView implements View {
         rent.getStyleClass().add("primary");
         rent.setMaxWidth(Double.MAX_VALUE);
         rent.setDisable(summary.availableCount() == 0);
-        rent.setOnAction(e -> rent(summary));
+        rent.setOnAction(e -> rentMovie(summary));
         Label rentHint = Ui.label(summary.availableCount() == 0
                 ? "All copies are rented out or unavailable right now."
                 : "Rental period is 7 days.", "hint");
@@ -319,10 +318,10 @@ class MoviesView implements View {
             copiesHeader = box;
         }
 
-        detail.getChildren().addAll(
+        detailPanel.getChildren().addAll(
                 Ui.poster(movie.id(), movie.title(), 150, true),
                 title,
-                Ui.label(meta(movie), "muted"),
+                Ui.label(yearAndLength(movie), "muted"),
                 genreChips);
         if (actor.isAdmin()) {
             Button edit = new Button("Edit", Ui.icon(Ui.Icons.EDIT, 14));
@@ -330,17 +329,17 @@ class MoviesView implements View {
             Button delete = new Button("Delete", Ui.icon(Ui.Icons.DELETE, 14));
             delete.getStyleClass().add("danger");
             delete.setOnAction(e -> deleteMovie(summary));
-            detail.getChildren().add(new HBox(8, edit, delete));
+            detailPanel.getChildren().add(new HBox(8, edit, delete));
         }
-        detail.getChildren().addAll(
+        detailPanel.getChildren().addAll(
                 Ui.section("Cast"), cast,
                 copiesHeader, copies,
                 rent, rentHint);
     }
 
     private void editMovie(MovieSummary summary) {
-        new MovieDialog(catalog, actor, summary).showAndWait().ifPresent(saved -> {
-            notifyChange();
+        new MovieDialog(catalogService, actor, summary).showAndWait().ifPresent(saved -> {
+            notifyDataChanged();
             Ui.toast("\u201c" + saved.movie().title() + "\u201d saved");
         });
     }
@@ -355,25 +354,24 @@ class MoviesView implements View {
             return;
         }
         Boolean deleted = FxError.call(() -> {
-            catalog.deleteMovie(actor, summary.movie().id());
+            catalogService.deleteMovie(actor, summary.movie().id());
             return Boolean.TRUE;
         });
         if (deleted != null) {
             selectedId = null;
-            notifyChange();
+            notifyDataChanged();
             Ui.toast("\u201c" + title + "\u201d deleted");
         }
     }
 
-    /** Edits a copy, or adds a new copy of the movie when {@code status} is null. */
     private void editCopy(MovieSummary summary, CopyStatus status) {
-        List<cz.vsb.fei.jat.domain.RentalBranch> branches = FxError.call(rentals::listBranches);
+        List<RentalBranch> branches = FxError.call(rentalService::listBranches);
         if (branches == null) {
             return;
         }
-        new CopyDialog(catalog, actor, branches, summary.movie(), status).showAndWait()
+        new CopyDialog(catalogService, actor, branches, summary.movie(), status).showAndWait()
                 .ifPresent(copy -> {
-                    notifyChange();
+                    notifyDataChanged();
                     Ui.toast(status == null
                             ? "Copy #" + copy.id() + " added (" + copy.format().dbValue() + ", "
                             + copy.branch().name() + ")"
@@ -382,27 +380,27 @@ class MoviesView implements View {
                 });
     }
 
-    private void rent(MovieSummary summary) {
+    private void rentMovie(MovieSummary summary) {
         List<Integer> preselected = List.of(summary.availableCopies().get(0).copy().id());
-        RentDialog dialog = new RentDialog(rentals, customers, catalog, actor, null, preselected);
+        RentDialog dialog = new RentDialog(rentalService, customerService, catalogService, actor, null, preselected);
         dialog.showAndWait().ifPresent(this::afterRental);
     }
 
     private void afterRental(Rental rental) {
-        notifyChange();
+        notifyDataChanged();
         Ui.toast("Rental #" + rental.id() + " created \u00b7 total " + Ui.money(rental.totalPrice()));
     }
 
     private void addMovie() {
-        MovieDialog dialog = new MovieDialog(catalog, actor, null);
+        MovieDialog dialog = new MovieDialog(catalogService, actor, null);
         dialog.showAndWait().ifPresent(created -> {
             selectedId = created.movie().id();
-            notifyChange();
+            notifyDataChanged();
             Ui.toast("\u201c" + created.movie().title() + "\u201d added to the catalog");
         });
     }
 
-    private void notifyChange() {
+    private void notifyDataChanged() {
         if (changeListener != null) {
             changeListener.run();
         } else {
@@ -410,7 +408,7 @@ class MoviesView implements View {
         }
     }
 
-    private static String meta(Movie movie) {
+    private static String yearAndLength(Movie movie) {
         List<String> parts = new ArrayList<>();
         if (movie.releaseYear() != null) {
             parts.add(String.valueOf(movie.releaseYear()));

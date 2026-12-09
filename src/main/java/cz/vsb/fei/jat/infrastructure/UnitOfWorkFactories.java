@@ -5,9 +5,7 @@ import cz.vsb.fei.jat.infrastructure.csv.TextUnitOfWorkFactory;
 import cz.vsb.fei.jat.infrastructure.sql.SqlUnitOfWorkFactory;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
-/**
- * The only place that decides which concrete unit-of-work factory is used.
- */
+//Chooses the SQL or CSV factory by the configuration
 public final class UnitOfWorkFactories {
 
     private UnitOfWorkFactories() {

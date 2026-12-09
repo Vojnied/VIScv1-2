@@ -28,25 +28,21 @@ import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-/**
- * Complete rental history (all statuses) of one customer, newest first, with
- * a small summary. An administrator can switch the customer; a regular user
- * sees only their own history, loaded right away.
- */
+//All rentals of one customer
 class HistoryDialog extends Dialog<Void> {
 
     private final User actor;
     private final RentalService rentalService;
     private final TableView<Rental> table = new TableView<>();
-    private final Label summary = Ui.label("", "muted");
+    private final Label summaryLabel = Ui.label("", "muted");
     private final LocalDate today;
 
     HistoryDialog(CustomerService customerService, RentalService rentalService, User actor,
-                  Customer preset) {
+                  Customer presetCustomer) {
         this.actor = actor;
         this.rentalService = rentalService;
         this.today = rentalService.today();
-        Ui.prepare(this);
+        Ui.styleDialog(this);
         setTitle("Rental history");
         setHeaderText(actor.isAdmin() ? "Customer rental history" : "My rental history");
 
@@ -57,35 +53,36 @@ class HistoryDialog extends Dialog<Void> {
         List<Customer> customerList = customerChoices(customerService);
         customerBox.setItems(FXCollections.observableArrayList(customerList));
         customerBox.setDisable(!actor.isAdmin());
-        customerBox.valueProperty().addListener((obs, old, customer) -> load(customer));
+        customerBox.valueProperty().addListener((obs, old, customer) -> loadHistory(customer));
 
         buildColumns();
         table.setPlaceholder(new Label(actor.isAdmin()
                 ? "Choose a customer to see the history" : "No rentals yet"));
         table.setPrefHeight(340);
 
-        HBox top = new HBox(12, Ui.label("Customer", "form-label"), customerBox, Ui.spacer(), summary);
-        top.setAlignment(Pos.CENTER_LEFT);
-        VBox content = new VBox(12, top, table);
+        HBox toolbar = new HBox(12, Ui.label("Customer", "form-label"), customerBox, Ui.spacer(),
+                summaryLabel);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+        VBox content = new VBox(12, toolbar, table);
         content.setPrefWidth(820);
         getDialogPane().setContent(content);
         getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
 
-        Customer initial = preset;
+        Customer initialCustomer = presetCustomer;
         if (!actor.isAdmin() && !customerList.isEmpty()) {
-            initial = customerList.get(0);
+            initialCustomer = customerList.get(0);
         }
-        if (initial != null) {
-            int id = initial.id();
-            customerList.stream().filter(c -> c.id() == id).findFirst()
+        if (initialCustomer != null) {
+            int initialId = initialCustomer.id();
+            customerList.stream().filter(customer -> customer.id() == initialId).findFirst()
                     .ifPresent(customerBox::setValue);
         }
     }
 
-    private void load(Customer customer) {
+    private void loadHistory(Customer customer) {
         if (customer == null) {
             table.getItems().clear();
-            summary.setText("");
+            summaryLabel.setText("");
             return;
         }
         List<Rental> rentals = FxError.call(() ->
@@ -95,26 +92,26 @@ class HistoryDialog extends Dialog<Void> {
                 .toList();
         table.setItems(FXCollections.observableArrayList(sorted));
         BigDecimal spent = sorted.stream()
-                .filter(r -> r.status() != RentalStatus.CANCELLED)
+                .filter(rental -> rental.status() != RentalStatus.CANCELLED)
                 .map(Rental::totalPrice)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        long movies = sorted.stream().mapToLong(r -> r.items().size()).sum();
-        summary.setText(sorted.size() + (sorted.size() == 1 ? " rental" : " rentals")
-                + "  \u00b7  " + movies + (movies == 1 ? " item" : " items") + "  \u00b7  spent "
+        long itemCount = sorted.stream().mapToLong(rental -> rental.items().size()).sum();
+        summaryLabel.setText(sorted.size() + (sorted.size() == 1 ? " rental" : " rentals")
+                + "  \u00b7  " + itemCount + (itemCount == 1 ? " item" : " items") + "  \u00b7  spent "
                 + Ui.money(spent));
     }
 
     private List<Customer> customerChoices(CustomerService customerService) {
         if (actor.isAdmin()) {
-            List<Customer> all = FxError.call(() -> customerService.listCustomers(actor));
-            return all == null ? List.of() : all;
+            List<Customer> customers = FxError.call(() -> customerService.listCustomers(actor));
+            return customers == null ? List.of() : customers;
         }
         if (actor.customerId() == null) {
             return List.of();
         }
-        Customer own = FxError.call(() ->
+        Customer signedInCustomer = FxError.call(() ->
                 customerService.getCustomer(actor, actor.customerId()));
-        return own == null ? List.of() : List.of(own);
+        return signedInCustomer == null ? List.of() : List.of(signedInCustomer);
     }
 
     private void buildColumns() {
@@ -127,12 +124,12 @@ class HistoryDialog extends Dialog<Void> {
         dateColumn.setPrefWidth(100);
         TableColumn<Rental, Rental> statusColumn = new TableColumn<>("Status");
         statusColumn.setCellValueFactory(row -> new SimpleObjectProperty<>(row.getValue()));
-        statusColumn.setCellFactory(col -> new TableCell<>() {
+        statusColumn.setCellFactory(column -> new TableCell<>() {
             @Override
             protected void updateItem(Rental rental, boolean empty) {
                 super.updateItem(rental, empty);
                 setGraphic(empty || rental == null ? null : Ui.rentalStatusPill(rental.status(),
-                        rental.items().stream().anyMatch(i -> i.isOverdue(today))));
+                        rental.items().stream().anyMatch(item -> item.isOverdue(today))));
             }
         });
         statusColumn.setPrefWidth(110);

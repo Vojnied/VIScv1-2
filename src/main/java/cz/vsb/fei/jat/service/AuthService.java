@@ -10,10 +10,7 @@ import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.util.Locale;
 
-/**
- * Login and self-registration. Passwords are stored in plain text on purpose:
- * this is a school project, not a production authentication system.
- */
+//Login, registration and password change
 public class AuthService {
 
     private final UnitOfWorkFactory factory;
@@ -23,12 +20,12 @@ public class AuthService {
     }
 
     public User login(String username, String password) {
-        String normalized = normalizeUsername(username);
-        if (normalized.isEmpty() || password == null || password.isBlank()) {
+        String normalizedUsername = normalizeUsername(username);
+        if (normalizedUsername.isEmpty() || password == null || password.isBlank()) {
             throw new AuthenticationException("Enter a username and a password");
         }
         try (UnitOfWork unit = factory.createUnit()) {
-            User user = unit.users().findByUsername(normalized)
+            User user = unit.users().findByUsername(normalizedUsername)
                     .orElseThrow(() -> new AuthenticationException(
                             "Invalid username or password"));
             if (!user.password().equals(password)) {
@@ -39,48 +36,40 @@ public class AuthService {
         }
     }
 
-    /**
-     * Creates a USER account together with its Customer row in one unit; the
-     * SQL backend commits both inserts atomically, the CSV backend buffers both
-     * appends until commit().
-     */
+    //Creates a customer and its USER account
     public User register(String username, String password, String firstName,
                          String lastName, String phone) {
-        String normalized = normalizeUsername(username);
-        if (normalized.isEmpty()) {
+        String normalizedUsername = normalizeUsername(username);
+        if (normalizedUsername.isEmpty()) {
             throw new BusinessRuleException("Username must not be blank");
         }
         if (password == null || password.isBlank()) {
             throw new BusinessRuleException("Password must not be blank");
         }
-        String cleanFirstName = clean(firstName);
-        String cleanLastName = clean(lastName);
+        String cleanFirstName = trimToNull(firstName);
+        String cleanLastName = trimToNull(lastName);
         if (cleanFirstName == null) {
             throw new BusinessRuleException("First name must not be blank");
         }
         if (cleanLastName == null) {
             throw new BusinessRuleException("Last name must not be blank");
         }
-        String cleanPhone = clean(phone);
+        String cleanPhone = trimToNull(phone);
 
         try (UnitOfWork unit = factory.createUnit()) {
-            if (unit.users().findByUsername(normalized).isPresent()) {
+            if (unit.users().findByUsername(normalizedUsername).isPresent()) {
                 throw new AuthenticationException(
-                        "Username '" + normalized + "' is already taken");
+                        "Username '" + normalizedUsername + "' is already taken");
             }
             Customer customer = unit.customers().insert(
                     new Customer(0, cleanFirstName, cleanLastName, cleanPhone));
             User user = unit.users().insert(
-                    new User(0, normalized, password, UserRole.USER, customer.id()));
+                    new User(0, normalizedUsername, password, UserRole.USER, customer.id()));
             unit.commit();
             return user;
         }
     }
 
-    /**
-     * Changes the password of the signed-in account after checking the
-     * current one; returns the account with the new password.
-     */
     public User changePassword(User actor, String currentPassword, String newPassword) {
         if (actor == null) {
             throw new AuthenticationException("Sign in first");
@@ -107,7 +96,7 @@ public class AuthService {
         return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static String clean(String value) {
+    private static String trimToNull(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }

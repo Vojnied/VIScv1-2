@@ -49,7 +49,7 @@ public class GenreCsvRepository implements GenreRepository {
         Map<String, String> row = new LinkedHashMap<>();
         row.put("genre_id", String.valueOf(id));
         row.put("name", genre.name());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(Genre.class, id, genre.withId(id));
     }
 

@@ -15,13 +15,10 @@ public interface MovieCopyRepository {
 
     List<MovieCopy> findByMovie(int movieId);
 
-    /**
-     * Copies in GOOD condition with no open (not yet returned) rental item.
-     */
+    //Copies in good condition that are not rented out
     List<MovieCopy> findAvailableByMovie(int movieId);
 
     boolean isAvailable(int copyId);
 
-    /** Rewrites the branch and the condition of an existing copy. */
     void update(MovieCopy copy);
 }

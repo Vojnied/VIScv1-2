@@ -5,10 +5,7 @@ import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.nio.file.Path;
 
-/**
- * Creates text (CSV) units of work. Nothing is opened per unit; shared state
- * lives inside the unit (the pending-append buffer), so units are cheap.
- */
+//Creates CSV units of work over one data folder
 public class TextUnitOfWorkFactory implements UnitOfWorkFactory {
 
     private final Path csvDir;

@@ -16,10 +16,6 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * Rollback semantics of the text (CSV) unit of work: work staged before a
- * failure is discarded, nothing reaches the files.
- */
 class TextRollbackTest {
 
     @TempDir
@@ -33,10 +29,9 @@ class TextRollbackTest {
 
         try (UnitOfWork unit = factory.createUnit()) {
             unit.customers().insert(new Customer(0, "First", "Insert", null));
-            // a later operation of the same unit fails ...
             assertThrows(NotFoundException.class, () ->
                     unit.rentals().markItemReturned(9999, LocalDate.of(2026, 10, 1)));
-        } // ... and close() without commit must discard the staged insert
+        }
 
         byte[] after = Files.readAllBytes(customerFile);
         assertEquals(before.length, after.length, "Customer.csv must be unchanged");

@@ -8,31 +8,28 @@ import javafx.scene.Node;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 
-/**
- * Table column factories shared by the pages.
- */
+//Table column factories
 final class Columns {
 
     private Columns() {
     }
 
-    static <S> TableColumn<S, String> text(String title, double width, Function<S, String> value) {
+    static <S> TableColumn<S, String> text(String title, double width, Function<S, String> textOf) {
         TableColumn<S, String> column = new TableColumn<>(title);
-        column.setCellValueFactory(row -> new SimpleStringProperty(value.apply(row.getValue())));
+        column.setCellValueFactory(row -> new SimpleStringProperty(textOf.apply(row.getValue())));
         column.setPrefWidth(width);
         column.setMinWidth(Math.min(width, 100));
         return column;
     }
 
-    /** A column whose cells show a node (pill, button) built from the row. */
-    static <S> TableColumn<S, S> node(String title, double width, Function<S, Node> graphic) {
+    static <S> TableColumn<S, S> node(String title, double width, Function<S, Node> graphicOf) {
         TableColumn<S, S> column = new TableColumn<>(title);
         column.setCellValueFactory(row -> new SimpleObjectProperty<>(row.getValue()));
-        column.setCellFactory(col -> new TableCell<>() {
+        column.setCellFactory(tableColumn -> new TableCell<>() {
             @Override
             protected void updateItem(S item, boolean empty) {
                 super.updateItem(item, empty);
-                setGraphic(empty || item == null ? null : graphic.apply(item));
+                setGraphic(empty || item == null ? null : graphicOf.apply(item));
             }
         });
         column.setPrefWidth(width);

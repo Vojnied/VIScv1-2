@@ -37,156 +37,150 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/**
- * Administrator form for a new movie or for editing an existing one: title,
- * optional year and length, genres picked as chips and cast picked from a
- * searchable checklist. A missing actor or genre can be added to the
- * catalogue right in the form. Errors are shown inline and keep the dialog
- * open.
- */
+//Form for adding or editing a movie
 class MovieDialog extends Dialog<MovieDetail> {
 
-    private final CatalogService catalog;
+    private final CatalogService catalogService;
     private final User actor;
-    private final FlowPane genres = new FlowPane(6, 6);
+    private final FlowPane genreChips = new FlowPane(6, 6);
     private final List<ToggleButton> genreToggles = new ArrayList<>();
     private final ObservableList<ActorRow> actorRows = FXCollections.observableArrayList();
     private final Label castCount = Ui.label("0 selected", "hint");
-    private final Label error = Ui.label("", "form-error");
+    private final Label errorLabel = Ui.label("", "form-error");
 
-    /**
-     * @param existing the movie to edit, or null for a new movie
-     */
-    MovieDialog(CatalogService catalog, User actor, MovieSummary existing) {
-        this.catalog = catalog;
+    MovieDialog(CatalogService catalogService, User actor, MovieSummary existing) {
+        this.catalogService = catalogService;
         this.actor = actor;
-        Ui.prepare(this);
+        Ui.styleDialog(this);
         boolean editing = existing != null;
         setTitle(editing ? "Edit movie" : "Add movie");
         setHeaderText(editing ? "Edit \u201c" + existing.movie().title() + "\u201d"
                 : "Add a movie to the catalog");
 
-        TextField title = new TextField();
-        title.setPromptText("e.g. Blade Runner");
-        TextField year = numberField("e.g. 1982");
-        TextField duration = numberField("minutes");
-        HBox numbers = new HBox(10, year, duration);
-        HBox.setHgrow(year, Priority.ALWAYS);
-        HBox.setHgrow(duration, Priority.ALWAYS);
+        TextField titleField = new TextField();
+        titleField.setPromptText("e.g. Blade Runner");
+        TextField yearField = numberField("e.g. 1982");
+        TextField durationField = numberField("minutes");
+        HBox yearAndDuration = new HBox(10, yearField, durationField);
+        HBox.setHgrow(yearField, Priority.ALWAYS);
+        HBox.setHgrow(durationField, Priority.ALWAYS);
 
         Set<Integer> chosenGenres = editing
                 ? existing.genres().stream().map(Genre::id).collect(Collectors.toSet()) : Set.of();
         Set<Integer> chosenActors = editing
                 ? existing.actors().stream().map(Actor::id).collect(Collectors.toSet()) : Set.of();
-        List<Genre> genreList = FxError.call(catalog::listGenres);
+        List<Genre> genreList = FxError.call(catalogService::listGenres);
         for (Genre genre : genreList == null ? List.<Genre>of() : genreList) {
             addGenreChip(genre, chosenGenres.contains(genre.id()));
         }
-        List<Actor> actors = FxError.call(catalog::listActors);
-        for (Actor a : actors == null ? List.<Actor>of() : actors) {
-            addActorRow(a, chosenActors.contains(a.id()));
+        List<Actor> actors = FxError.call(catalogService::listActors);
+        for (Actor castMember : actors == null ? List.<Actor>of() : actors) {
+            addActorRow(castMember, chosenActors.contains(castMember.id()));
         }
         updateCastCount();
 
-        FilteredList<ActorRow> filtered = new FilteredList<>(actorRows);
+        FilteredList<ActorRow> visibleActors = new FilteredList<>(actorRows);
         TextField actorSearch = new TextField();
-        ListView<ActorRow> cast = new ListView<>(filtered);
-        cast.setCellFactory(CheckBoxListCell.forListView(ActorRow::selectedProperty));
-        cast.setPrefHeight(170);
-        cast.setPlaceholder(new Label("No actor matches"));
+        ListView<ActorRow> castList = new ListView<>(visibleActors);
+        castList.setCellFactory(CheckBoxListCell.forListView(ActorRow::selectedProperty));
+        castList.setPrefHeight(170);
+        castList.setPlaceholder(new Label("No actor matches"));
         actorSearch.textProperty().addListener((obs, old, text) -> {
-            String needle = text.trim().toLowerCase(Locale.ROOT);
-            filtered.setPredicate(row -> row.toString().toLowerCase(Locale.ROOT).contains(needle));
+            String query = text.trim().toLowerCase(Locale.ROOT);
+            visibleActors.setPredicate(row -> row.toString().toLowerCase(Locale.ROOT).contains(query));
         });
 
         if (editing) {
             Movie movie = existing.movie();
-            title.setText(movie.title());
-            year.setText(movie.releaseYear() == null ? "" : movie.releaseYear().toString());
-            duration.setText(movie.durationMinutes() == null ? "" : movie.durationMinutes().toString());
+            titleField.setText(movie.title());
+            yearField.setText(movie.releaseYear() == null ? "" : movie.releaseYear().toString());
+            durationField.setText(movie.durationMinutes() == null ? ""
+                    : movie.durationMinutes().toString());
         }
 
         GridPane grid = new GridPane();
         grid.setHgap(14);
         grid.setVgap(8);
-        grid.addRow(0, Ui.label("Title *", "form-label"), title);
-        grid.addRow(1, Ui.label("Year / length", "form-label"), numbers);
-        grid.addRow(2, Ui.label("Genres", "form-label"), genres);
-        grid.add(newGenreRow(), 1, 3);
+        grid.addRow(0, Ui.label("Title *", "form-label"), titleField);
+        grid.addRow(1, Ui.label("Year / length", "form-label"), yearAndDuration);
+        grid.addRow(2, Ui.label("Genres", "form-label"), genreChips);
+        grid.add(newGenreForm(), 1, 3);
         grid.addRow(4, Ui.label("Cast", "form-label"), Ui.searchField(actorSearch, "Filter actors"));
-        grid.add(cast, 1, 5);
+        grid.add(castList, 1, 5);
         grid.add(castCount, 1, 6);
-        grid.add(newActorRow(), 1, 7);
-        GridPane.setHgrow(title, Priority.ALWAYS);
+        grid.add(newActorForm(), 1, 7);
+        GridPane.setHgrow(titleField, Priority.ALWAYS);
 
-        error.managedProperty().bind(error.visibleProperty());
-        error.setVisible(false);
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
+        errorLabel.setVisible(false);
 
-        VBox content = new VBox(12, grid, error);
+        VBox content = new VBox(12, grid, errorLabel);
         content.setPrefWidth(540);
         getDialogPane().setContent(content);
 
-        ButtonType save = new ButtonType(editing ? "Save changes" : "Add movie",
+        ButtonType saveType = new ButtonType(editing ? "Save changes" : "Add movie",
                 ButtonBar.ButtonData.OK_DONE);
-        getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
-        Button saveButton = (Button) getDialogPane().lookupButton(save);
+        getDialogPane().getButtonTypes().addAll(saveType, ButtonType.CANCEL);
+        Button saveButton = (Button) getDialogPane().lookupButton(saveType);
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
             try {
-                Movie movie = new Movie(editing ? existing.movie().id() : 0, title.getText().trim(),
-                        parse(year.getText()), parse(duration.getText()));
+                Movie movie = new Movie(editing ? existing.movie().id() : 0,
+                        titleField.getText().trim(), parseOptionalNumber(yearField.getText()),
+                        parseOptionalNumber(durationField.getText()));
                 setResult(editing
-                        ? catalog.updateMovie(actor, movie, selectedActorIds(), selectedGenreIds())
-                        : catalog.addMovie(actor, movie, selectedActorIds(), selectedGenreIds()));
+                        ? catalogService.updateMovie(actor, movie, selectedActorIds(), selectedGenreIds())
+                        : catalogService.addMovie(actor, movie, selectedActorIds(), selectedGenreIds()));
             } catch (RuntimeException e) {
                 showError(e.getMessage());
                 event.consume();
             }
         });
-        setResultConverter(buttonType -> buttonType == save ? getResult() : null);
-        setOnShown(e -> title.requestFocus());
+        setResultConverter(buttonType -> buttonType == saveType ? getResult() : null);
+        setOnShown(e -> titleField.requestFocus());
     }
 
-    private HBox newGenreRow() {
-        TextField name = new TextField();
-        name.setPromptText("New genre");
-        name.setPrefWidth(160);
+    private HBox newGenreForm() {
+        TextField nameField = new TextField();
+        nameField.setPromptText("New genre");
+        nameField.setPrefWidth(160);
         Button add = new Button("Add genre", Ui.icon(Ui.Icons.ADD, 14));
         add.setOnAction(e -> {
             try {
-                Genre genre = catalog.addGenre(actor, name.getText());
+                Genre genre = catalogService.addGenre(actor, nameField.getText());
                 addGenreChip(genre, true);
-                name.clear();
-                error.setVisible(false);
+                nameField.clear();
+                errorLabel.setVisible(false);
             } catch (RuntimeException ex) {
                 showError(ex.getMessage());
             }
         });
-        HBox row = new HBox(8, name, add);
+        HBox row = new HBox(8, nameField, add);
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }
 
-    private HBox newActorRow() {
-        TextField first = new TextField();
-        first.setPromptText("First name");
-        TextField last = new TextField();
-        last.setPromptText("Last name");
-        first.setPrefWidth(130);
-        last.setPrefWidth(130);
+    private HBox newActorForm() {
+        TextField firstNameField = new TextField();
+        firstNameField.setPromptText("First name");
+        TextField lastNameField = new TextField();
+        lastNameField.setPromptText("Last name");
+        firstNameField.setPrefWidth(130);
+        lastNameField.setPrefWidth(130);
         Button add = new Button("Add actor", Ui.icon(Ui.Icons.ADD, 14));
         add.setOnAction(e -> {
             try {
-                Actor created = catalog.addActor(actor, first.getText(), last.getText());
+                Actor created = catalogService.addActor(actor, firstNameField.getText(),
+                        lastNameField.getText());
                 addActorRow(created, true);
                 updateCastCount();
-                first.clear();
-                last.clear();
-                error.setVisible(false);
+                firstNameField.clear();
+                lastNameField.clear();
+                errorLabel.setVisible(false);
             } catch (RuntimeException ex) {
                 showError(ex.getMessage());
             }
         });
-        HBox row = new HBox(8, first, last, add);
+        HBox row = new HBox(8, firstNameField, lastNameField, add);
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }
@@ -197,11 +191,11 @@ class MovieDialog extends Dialog<MovieDetail> {
         chip.setUserData(genre.id());
         chip.setSelected(selected);
         genreToggles.add(chip);
-        genres.getChildren().add(chip);
+        genreChips.getChildren().add(chip);
     }
 
-    private void addActorRow(Actor a, boolean selected) {
-        ActorRow row = new ActorRow(a);
+    private void addActorRow(Actor castMember, boolean selected) {
+        ActorRow row = new ActorRow(castMember);
         row.selected.set(selected);
         row.selected.addListener((obs, old, value) -> updateCastCount());
         actorRows.add(row);
@@ -212,8 +206,8 @@ class MovieDialog extends Dialog<MovieDetail> {
     }
 
     private void showError(String message) {
-        error.setText(message);
-        error.setVisible(true);
+        errorLabel.setText(message);
+        errorLabel.setVisible(true);
     }
 
     private static TextField numberField(String prompt) {
@@ -224,7 +218,7 @@ class MovieDialog extends Dialog<MovieDetail> {
         return field;
     }
 
-    private static Integer parse(String text) {
+    private static Integer parseOptionalNumber(String text) {
         return text == null || text.isBlank() ? null : Integer.valueOf(text.trim());
     }
 

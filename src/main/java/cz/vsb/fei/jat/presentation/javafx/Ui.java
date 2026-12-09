@@ -7,6 +7,7 @@ import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URL;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -15,6 +16,7 @@ import java.util.function.Function;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.animation.SequentialTransition;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.Node;
@@ -36,10 +38,7 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 
-/**
- * Small shared building blocks of the JavaFX UI: the stylesheet, icons,
- * status pills, page headers, combo box text cells and toast notifications.
- */
+//Shared UI helpers: styles, icons, labels and toasts
 final class Ui {
 
     static final String STYLESHEET = stylesheet();
@@ -61,18 +60,13 @@ final class Ui {
         mainWindow = window;
     }
 
-    /**
-     * Applies the theme to a dialog and centres it over the main window.
-     */
-    static <D extends Dialog<?>> D prepare(D dialog) {
+    static <D extends Dialog<?>> D styleDialog(D dialog) {
         dialog.getDialogPane().getStylesheets().add(STYLESHEET);
         if (mainWindow != null && mainWindow.isShowing() && dialog.getOwner() == null) {
             dialog.initOwner(mainWindow);
         }
         return dialog;
     }
-
-    // ---------- icons (Material Design paths, 24x24 viewbox) ----------
 
     static final class Icons {
         static final String MOVIE = "M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9"
@@ -121,10 +115,6 @@ final class Ui {
         }
     }
 
-    /**
-     * An SVG icon scaled to the given size. The path is wrapped in a Group so
-     * the scaled size, not the original 24px, takes part in layout.
-     */
     static Node icon(String path, double size) {
         SVGPath svg = new SVGPath();
         svg.setContent(path);
@@ -135,14 +125,12 @@ final class Ui {
         return new Group(svg);
     }
 
-    // ---------- labels ----------
-
     static Label label(String text, String... styleClasses) {
         Label label = new Label(text);
         label.getStyleClass().addAll(styleClasses);
         for (String styleClass : styleClasses) {
             if (styleClass.equals("pill") || styleClass.equals("form-label")) {
-                label.setMinWidth(Region.USE_PREF_SIZE); // never truncate these
+                label.setMinWidth(Region.USE_PREF_SIZE);
             }
         }
         return label;
@@ -176,20 +164,17 @@ final class Ui {
         if (item.isReturned()) {
             return pill("Returned " + item.returnDate(), "muted");
         }
-        long days = ChronoUnit.DAYS.between(today, item.dueDate());
-        if (days < 0) {
-            return pill("Overdue " + (-days) + (days == -1 ? " day" : " days"), "danger");
+        long daysLeft = ChronoUnit.DAYS.between(today, item.dueDate());
+        if (daysLeft < 0) {
+            return pill("Overdue " + (-daysLeft) + (daysLeft == -1 ? " day" : " days"), "danger");
         }
-        if (days == 0) {
+        if (daysLeft == 0) {
             return pill("Due today", "warning");
         }
-        return pill("Due in " + days + (days == 1 ? " day" : " days"),
-                days <= 2 ? "warning" : "success");
+        return pill("Due in " + daysLeft + (daysLeft == 1 ? " day" : " days"),
+                daysLeft <= 2 ? "warning" : "success");
     }
 
-    /**
-     * Uppercased small caption above a group of fields or a list.
-     */
     static Label section(String text) {
         return label(text.toUpperCase(), "section-label");
     }
@@ -201,14 +186,11 @@ final class Ui {
         return spacer;
     }
 
-    /**
-     * Page header: title and subtitle on the left, actions on the right.
-     */
     static HBox header(String title, String subtitle, Node... actions) {
         VBox titles = new VBox(2, label(title, "page-title"), label(subtitle, "page-subtitle"));
-        HBox right = new HBox(8, actions);
-        right.setAlignment(Pos.CENTER_RIGHT);
-        HBox header = new HBox(16, titles, spacer(), right);
+        HBox actionsBox = new HBox(8, actions);
+        actionsBox.setAlignment(Pos.CENTER_RIGHT);
+        HBox header = new HBox(16, titles, spacer(), actionsBox);
         header.setAlignment(Pos.CENTER_LEFT);
         return header;
     }
@@ -222,21 +204,17 @@ final class Ui {
         iconBox.setMouseTransparent(true);
         iconBox.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         StackPane.setAlignment(iconBox, Pos.CENTER_LEFT);
-        StackPane.setMargin(iconBox, new javafx.geometry.Insets(0, 0, 0, 10));
+        StackPane.setMargin(iconBox, new Insets(0, 0, 0, 10));
         return new StackPane(field, iconBox);
     }
 
-    /**
-     * Uses the same text for the popup list cells, the button cell and the
-     * converter of a combo box.
-     */
-    static <T> void textCells(ComboBox<T> box, Function<T, String> text) {
-        box.setCellFactory(lv -> new TextCell<>(text));
-        box.setButtonCell(new TextCell<>(text));
+    static <T> void textCells(ComboBox<T> box, Function<T, String> textOf) {
+        box.setCellFactory(listView -> new TextCell<>(textOf));
+        box.setButtonCell(new TextCell<>(textOf));
         box.setConverter(new StringConverter<>() {
             @Override
             public String toString(T value) {
-                return value == null ? "" : text.apply(value);
+                return value == null ? "" : textOf.apply(value);
             }
 
             @Override
@@ -247,23 +225,21 @@ final class Ui {
     }
 
     private static final class TextCell<T> extends ListCell<T> {
-        private final Function<T, String> text;
+        private final Function<T, String> textOf;
 
-        TextCell(Function<T, String> text) {
-            this.text = text;
+        TextCell(Function<T, String> textOf) {
+            this.textOf = textOf;
         }
 
         @Override
         protected void updateItem(T item, boolean empty) {
             super.updateItem(item, empty);
-            setText(empty || item == null ? null : text.apply(item));
+            setText(empty || item == null ? null : textOf.apply(item));
         }
     }
 
-    // ---------- formatting ----------
-
     static String money(BigDecimal value) {
-        return value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+        return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     static String fullName(Customer customer) {
@@ -279,9 +255,6 @@ final class Ui {
                 + "  \u00b7  " + employee.branch().name();
     }
 
-    /**
-     * Initials of the first one or two significant words of a title.
-     */
     static String initials(String text) {
         StringBuilder initials = new StringBuilder();
         for (String word : text.trim().split("\\s+")) {
@@ -302,10 +275,6 @@ final class Ui {
             {"#f97316", "#db2777"}, {"#14b8a6", "#4f46e5"},
     };
 
-    /**
-     * A coloured placeholder "poster" with the initials of the title; the
-     * colour is picked by the movie id, so neighbouring movies differ.
-     */
     static StackPane poster(int movieId, String title, double height, boolean large) {
         String[] colors = POSTER_COLORS[Math.floorMod(movieId, POSTER_COLORS.length)];
         StackPane poster = new StackPane(label(initials(title), "poster-initials"));
@@ -320,12 +289,6 @@ final class Ui {
         return poster;
     }
 
-    // ---------- toast ----------
-
-    /**
-     * A short confirmation shown in the bottom right corner of the main
-     * window that fades out by itself.
-     */
     static void toast(String message) {
         if (mainWindow == null || !mainWindow.isShowing()) {
             return;
@@ -344,9 +307,9 @@ final class Ui {
 
         FadeTransition fadeOut = new FadeTransition(Duration.millis(400), label);
         fadeOut.setToValue(0);
-        SequentialTransition life = new SequentialTransition(
+        SequentialTransition showThenFade = new SequentialTransition(
                 new PauseTransition(Duration.seconds(2.8)), fadeOut);
-        life.setOnFinished(e -> popup.hide());
-        life.play();
+        showThenFade.setOnFinished(e -> popup.hide());
+        showThenFade.play();
     }
 }

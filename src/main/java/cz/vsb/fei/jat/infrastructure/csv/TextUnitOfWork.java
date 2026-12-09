@@ -16,33 +16,24 @@ import cz.vsb.fei.jat.repository.UserRepository;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * One text (CSV) unit of work: repositories of the unit share one pending
- * buffer. Both inserts (staged rows) and full-table rewrites (replacement
- * rows) are buffered in one ordered operation list; commit() replays the
- * operations against the CSV files, rollback() or close() without a prior
- * commit() throws the buffer away, so nothing is persisted. Reads always see
- * committed data only (the files); the only exception is ID allocation:
- * nextId() counts rows already buffered in this unit, so two inserts of the
- * same table in one unit get different ids. Closing nothing physically
- * (plain files).
- */
+//CSV unit of work: changes are buffered and written to the files on commit()
 public class TextUnitOfWork implements UnitOfWork {
 
-    private sealed interface Op permits Append, Replace {
+    private sealed interface Operation permits Append, Replace {
     }
 
-    private record Append(String table, Map<String, String> row) implements Op {
+    private record Append(String table, Map<String, String> row) implements Operation {
     }
 
-    private record Replace(String table, List<Map<String, String>> rows) implements Op {
+    private record Replace(String table, List<Map<String, String>> rows) implements Operation {
     }
 
     private final CsvLoader loader;
-    private final List<Op> operations = new ArrayList<>();
+    private final List<Operation> operations = new ArrayList<>();
     private final IdentityMap identityMap = new IdentityMap();
     private final CustomerRepository customers;
     private final MovieRepository movies;
@@ -76,71 +67,58 @@ public class TextUnitOfWork implements UnitOfWork {
         return loader;
     }
 
-    /**
-     * Stages one insert; replayed against the CSV file on commit().
-     */
-    void stage(String table, Map<String, String> row) {
+    //Buffers a new row of the table
+    void stageAppend(String table, Map<String, String> row) {
         requireOpen();
         operations.add(new Append(table, row));
     }
 
-    /**
-     * Next id of a table, counting rows buffered in this unit as well, so two
-     * inserts of the same table in one unit cannot collide.
-     */
+    //Next free id of the table, including rows buffered in this unit
     int nextId(String table, String idColumn) {
         requireOpen();
-        int max = 0;
+        int maxId = 0;
         for (Map<String, String> row : rowsForWrite(table)) {
-            String raw = row.get(idColumn);
-            if (raw != null && !raw.isBlank()) {
+            String rawId = row.get(idColumn);
+            if (rawId != null && !rawId.isBlank()) {
                 try {
-                    max = Math.max(max, Integer.parseInt(raw.trim()));
+                    maxId = Math.max(maxId, Integer.parseInt(rawId.trim()));
                 } catch (NumberFormatException e) {
                     throw new DataAccessException("Invalid " + idColumn + " in table "
-                            + table + ": " + raw, e);
+                            + table + ": " + rawId, e);
                 }
             }
         }
-        return max + 1;
+        return maxId + 1;
     }
 
-    /**
-     * Committed rows plus the rows buffered in this unit (copies), for update
-     * and id-allocation paths. Pure reads use loader().rows(table) instead and
-     * see committed data only.
-     */
+    //Rows of the table including the changes buffered in this unit
     List<Map<String, String>> rowsForWrite(String table) {
         requireOpen();
         List<Map<String, String>> rows = loader.rows(table);
-        for (Op op : operations) {
-            if (op instanceof Append append && append.table().equals(table)) {
-                rows.add(new java.util.LinkedHashMap<>(append.row()));
-            } else if (op instanceof Replace replace && replace.table().equals(table)) {
+        for (Operation operation : operations) {
+            if (operation instanceof Append append && append.table().equals(table)) {
+                rows.add(new LinkedHashMap<>(append.row()));
+            } else if (operation instanceof Replace replace && replace.table().equals(table)) {
                 rows = new ArrayList<>();
                 for (Map<String, String> row : replace.rows()) {
-                    rows.add(new java.util.LinkedHashMap<>(row));
+                    rows.add(new LinkedHashMap<>(row));
                 }
             }
         }
         return rows;
     }
 
-    /**
-     * Stages a full-table rewrite (update/delete path), replacing any earlier
-     * buffered operations of that table (their rows already take part in the
-     * new state, because writers must build it from rowsForWrite).
-     */
-    void replace(String table, List<Map<String, String>> rows) {
+    //Buffers new content of the whole table
+    void stageReplace(String table, List<Map<String, String>> rows) {
         requireOpen();
-        List<Map<String, String>> copy = new ArrayList<>();
+        List<Map<String, String>> rowsCopy = new ArrayList<>();
         for (Map<String, String> row : rows) {
-            copy.add(new java.util.LinkedHashMap<>(row));
+            rowsCopy.add(new LinkedHashMap<>(row));
         }
-        operations.removeIf(op -> op instanceof Append append
+        operations.removeIf(operation -> operation instanceof Append append
                 && append.table().equals(table)
-                || op instanceof Replace old && old.table().equals(table));
-        operations.add(new Replace(table, copy));
+                || operation instanceof Replace old && old.table().equals(table));
+        operations.add(new Replace(table, rowsCopy));
     }
 
     @Override
@@ -206,15 +184,11 @@ public class TextUnitOfWork implements UnitOfWork {
     @Override
     public void commit() {
         requireOpen();
-        for (Op op : List.copyOf(operations)) {
-            String table = op instanceof Append append
-                    ? append.table()
-                    : ((Replace) op).table();
-            CsvTable csvTable = loader.table(table);
-            if (op instanceof Append append) {
-                csvTable.append(append.row());
-            } else if (op instanceof Replace replace) {
-                csvTable.writeAll(replace.rows());
+        for (Operation operation : operations) {
+            if (operation instanceof Append append) {
+                loader.table(append.table()).append(append.row());
+            } else if (operation instanceof Replace replace) {
+                loader.table(replace.table()).writeAll(replace.rows());
             }
         }
         operations.clear();

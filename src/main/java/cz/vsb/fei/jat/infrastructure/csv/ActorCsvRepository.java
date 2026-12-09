@@ -50,7 +50,7 @@ public class ActorCsvRepository implements ActorRepository {
         row.put("actor_id", String.valueOf(id));
         row.put("first_name", actor.firstName());
         row.put("last_name", actor.lastName());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(Actor.class, id, actor.withId(id));
     }
 

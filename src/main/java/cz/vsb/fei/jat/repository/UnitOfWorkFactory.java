@@ -1,9 +1,6 @@
 package cz.vsb.fei.jat.repository;
 
-/**
- * Creates units of work. The application knows only this interface; the
- * concrete SQL or text factory is selected once at composition time.
- */
+//Creates a new unit of work for each use case
 public interface UnitOfWorkFactory {
 
     UnitOfWork createUnit();

@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 
+//Creating, returning and cancelling rentals
 public class RentalService {
 
     private static final int RENTAL_DAYS = 7;
@@ -92,15 +94,13 @@ public class RentalService {
         }
     }
 
-    /**
-     * The employee an administrator account works as, if it is linked to one.
-     */
-    public java.util.Optional<Employee> employeeOf(User actor) {
+    //Employee linked to the account, if any
+    public Optional<Employee> employeeOf(User actor) {
         if (actor == null || actor.employeeId() == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         try (UnitOfWork unit = factory.createUnit()) {
-            java.util.Optional<Employee> employee = unit.employees().findById(actor.employeeId());
+            Optional<Employee> employee = unit.employees().findById(actor.employeeId());
             unit.commit();
             return employee;
         }
@@ -114,19 +114,12 @@ public class RentalService {
         }
     }
 
-    /**
-     * Today's date as the services see it (the injected clock), so the UI
-     * computes overdue items against the same date as the business rules.
-     */
+    //Current date of the service clock
     public LocalDate today() {
         return LocalDate.now(clock);
     }
 
-    /**
-     * Creates an active rental: validation reads, the header row insert and
-     * the individual item inserts all share one unit of work, so on the SQL
-     * backend the whole use case is one atomic transaction.
-     */
+    //Rental created by an administrator for any customer
     public Rental rent(User actor, int customerId, int employeeId, List<Integer> copyIds) {
         Authorization.requireSelfOrAdmin(actor, customerId,
                 "You can only rent copies for yourself");
@@ -145,11 +138,7 @@ public class RentalService {
         }
     }
 
-    /**
-     * Self-service rental: the customer only picks the branch where the copies
-     * are picked up. The rental is processed by an employee of that branch
-     * (the one with the lowest id) and every copy must be stored there.
-     */
+    //Rental created by a customer at a chosen branch
     public Rental rentAtBranch(User actor, int customerId, int branchId, List<Integer> copyIds) {
         Authorization.requireSelfOrAdmin(actor, customerId,
                 "You can only rent copies for yourself");
@@ -175,7 +164,7 @@ public class RentalService {
     }
 
     private Rental createRental(UnitOfWork unit, Customer customer, Employee employee,
-                                List<Integer> copyIds, boolean copiesFromEmployeeBranch) {
+                                List<Integer> copyIds, boolean copiesMustBeAtBranch) {
         if (copyIds == null || copyIds.isEmpty()) {
             throw new BusinessRuleException("At least one copy must be selected");
         }
@@ -195,7 +184,7 @@ public class RentalService {
             if (!unit.copies().isAvailable(copyId)) {
                 throw new BusinessRuleException("Copy " + copyId + " is already rented");
             }
-            if (copiesFromEmployeeBranch && copy.branch().id() != employee.branch().id()) {
+            if (copiesMustBeAtBranch && copy.branch().id() != employee.branch().id()) {
                 throw new BusinessRuleException("Copy " + copyId + " is stored in "
                         + copy.branch().name() + ", not in " + employee.branch().name());
             }
@@ -213,40 +202,32 @@ public class RentalService {
                 employee.branch(), today, RentalStatus.ACTIVE, savedItems);
     }
 
-    /**
-     * Marks one item as returned. The rental is completed once every item of
-     * the rental has a return date.
-     */
     public RentalItem returnItem(User actor, int rentalItemId) {
         return returnItem(actor, rentalItemId, false);
     }
 
-    /**
-     * Marks one item as returned; with {@code damaged} the returned copy is
-     * also marked Damaged so it cannot be rented again until it is repaired
-     * (only staff, i.e. an administrator, can record damage).
-     */
+    //Returns one item and optionally marks its copy Damaged
     public RentalItem returnItem(User actor, int rentalItemId, boolean damaged) {
         if (damaged) {
             Authorization.requireAdmin(actor, "record a damaged copy");
         }
         try (UnitOfWork unit = factory.createUnit()) {
             Rental rental = null;
-            RentalItem target = null;
+            RentalItem returnedItem = null;
             for (Rental candidate : unit.rentals().findAll()) {
                 for (RentalItem item : candidate.items()) {
                     if (item.id() == rentalItemId) {
                         rental = candidate;
-                        target = item;
+                        returnedItem = item;
                     }
                 }
             }
-            if (target == null) {
+            if (returnedItem == null) {
                 throw new NotFoundException("Rental item " + rentalItemId + " does not exist");
             }
             Authorization.requireSelfOrAdmin(actor, rental.customer().id(),
                     "You can only return items of your own rentals");
-            if (target.isReturned()) {
+            if (returnedItem.isReturned()) {
                 throw new BusinessRuleException("Rental item " + rentalItemId + " is already returned");
             }
             if (rental.status() != RentalStatus.ACTIVE) {
@@ -255,7 +236,7 @@ public class RentalService {
             LocalDate returnDate = LocalDate.now(clock);
             unit.rentals().markItemReturned(rentalItemId, returnDate);
             if (damaged) {
-                MovieCopy copy = target.copy();
+                MovieCopy copy = returnedItem.copy();
                 unit.copies().update(new MovieCopy(copy.id(), copy.movie(), copy.branch(),
                         copy.format(), CopyCondition.DAMAGED));
             }
@@ -265,15 +246,11 @@ public class RentalService {
                 unit.rentals().updateStatus(rental.id(), RentalStatus.COMPLETED);
             }
             unit.commit();
-            return target.withReturnDate(returnDate);
+            return returnedItem.withReturnDate(returnDate);
         }
     }
 
-    /**
-     * Cancels an active rental: open item rows are deleted so the copies become
-     * rentable again, and the rental is marked Cancelled. Already returned rows
-     * (if any) stay for history.
-     */
+    //Cancels an active rental and releases its copies
     public void cancelRental(User actor, int rentalId) {
         try (UnitOfWork unit = factory.createUnit()) {
             Rental rental = unit.rentals().findById(rentalId)

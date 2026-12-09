@@ -3,7 +3,11 @@ package cz.vsb.fei.jat.infrastructure.sql;
 import cz.vsb.fei.jat.domain.Actor;
 import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
+import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
+import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.ActorMapper;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.GenreMapper;
@@ -23,10 +27,7 @@ public class MovieSqlRepository implements MovieRepository {
                     + "m.release_year AS m_release_year, m.duration_minutes AS m_duration_minutes "
                     + "FROM dbo.Movie m";
 
-    /**
-     * Joining the cast and the genres in one statement produces a cartesian
-     * product (actors x genres), so both lists are de-duplicated by id.
-     */
+    //Movie with its cast and genres in one query
     private static final String DETAIL_SELECT =
             "SELECT m.movie_id AS m_id, m.title AS m_title, "
                     + "m.release_year AS m_release_year, m.duration_minutes AS m_duration_minutes, "
@@ -78,11 +79,7 @@ public class MovieSqlRepository implements MovieRepository {
     public Optional<MovieDetail> findDetail(int id) {
         Map<Integer, Actor> actors = new LinkedHashMap<>();
         Map<Integer, Genre> genres = new LinkedHashMap<>();
-        Movie[] movie = new Movie[1];
-        jdbc.query(DETAIL_SELECT, new Object[]{id}, rs -> {
-            if (movie[0] == null) {
-                movie[0] = MovieMapper.map(rs, "m_", identityMap);
-            }
+        List<Movie> movieRows = jdbc.query(DETAIL_SELECT, new Object[]{id}, rs -> {
             Actor actor = ActorMapper.map(rs, "a_", identityMap);
             if (actor != null) {
                 actors.putIfAbsent(actor.id(), actor);
@@ -91,27 +88,21 @@ public class MovieSqlRepository implements MovieRepository {
             if (genre != null) {
                 genres.putIfAbsent(genre.id(), genre);
             }
-            return null;
+            return MovieMapper.map(rs, "m_", identityMap);
         });
-        if (movie[0] == null) {
+        if (movieRows.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(new MovieDetail(
-                movie[0], new ArrayList<>(actors.values()), new ArrayList<>(genres.values())));
+                movieRows.get(0), new ArrayList<>(actors.values()), new ArrayList<>(genres.values())));
     }
 
-    /**
-     * Adds exactly one movie-actor link row.
-     */
     @Override
     public void addActor(int movieId, int actorId) {
         jdbc.update("INSERT INTO dbo.MovieActor (movie_id, actor_id) VALUES (?, ?)",
                 new Object[]{movieId, actorId});
     }
 
-    /**
-     * Adds exactly one movie-genre link row.
-     */
     @Override
     public void addGenre(int movieId, int genreId) {
         jdbc.update("INSERT INTO dbo.MovieGenre (movie_id, genre_id) VALUES (?, ?)",
@@ -125,18 +116,18 @@ public class MovieSqlRepository implements MovieRepository {
                 new Object[]{movie.title(), movie.releaseYear(), movie.durationMinutes(),
                         movie.id()});
         if (rows == 0) {
-            throw new cz.vsb.fei.jat.domain.NotFoundException("Movie " + movie.id() + " does not exist");
+            throw new NotFoundException("Movie " + movie.id() + " does not exist");
         }
-        invalidate(movie.id());
+        forgetCachedMovie(movie.id());
     }
 
     @Override
     public void delete(int movieId) {
         int rows = jdbc.update("DELETE FROM dbo.Movie WHERE movie_id = ?", new Object[]{movieId});
         if (rows == 0) {
-            throw new cz.vsb.fei.jat.domain.NotFoundException("Movie " + movieId + " does not exist");
+            throw new NotFoundException("Movie " + movieId + " does not exist");
         }
-        invalidate(movieId);
+        forgetCachedMovie(movieId);
     }
 
     @Override
@@ -149,11 +140,11 @@ public class MovieSqlRepository implements MovieRepository {
         jdbc.update("DELETE FROM dbo.MovieGenre WHERE movie_id = ?", new Object[]{movieId});
     }
 
-    /** Copies and rentals embed the movie, so they are rebuilt on the next read. */
-    private void invalidate(int movieId) {
+    //Forgets the movie and the cached records that contain it
+    private void forgetCachedMovie(int movieId) {
         identityMap.remove(Movie.class, movieId);
-        identityMap.removeAll(cz.vsb.fei.jat.domain.MovieCopy.class);
-        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
-        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+        identityMap.removeAll(MovieCopy.class);
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }

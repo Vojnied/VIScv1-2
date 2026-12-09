@@ -1,5 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
+import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.UserMapper;
@@ -65,7 +66,7 @@ public class UserSqlRepository implements UserRepository {
         int rows = jdbc.update("UPDATE dbo.AppUser SET password = ? WHERE user_id = ?",
                 new Object[]{password, userId});
         if (rows == 0) {
-            throw new cz.vsb.fei.jat.domain.NotFoundException("User " + userId + " does not exist");
+            throw new NotFoundException("User " + userId + " does not exist");
         }
         identityMap.remove(User.class, userId);
     }

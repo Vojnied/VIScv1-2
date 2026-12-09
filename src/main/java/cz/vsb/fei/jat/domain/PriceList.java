@@ -2,9 +2,7 @@ package cz.vsb.fei.jat.domain;
 
 import java.math.BigDecimal;
 
-/**
- * Rental prices per copy format. Kept in one place so the rule is easy to change.
- */
+//Rental price of one copy by its format
 public final class PriceList {
 
     private PriceList() {

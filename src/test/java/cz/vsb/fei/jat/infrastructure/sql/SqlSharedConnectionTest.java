@@ -17,15 +17,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Optional check that two repositories obtained from one unit of work share
- * the same underlying connection. Proven (data-agnostically) by referencing an
- * uncommitted customer row in the rental header insert of the same unit: the
- * foreign key constraint can only be satisfied when both inserts run on one
- * connection, because the customer row is not committed. Everything is rolled
- * back afterwards. Requires a populated MovieRental database with the schema
- * foreign keys; run with -Dsql.test=true.
- */
+//Runs only with -Dsql.test=true against a real SQL Server
 class SqlSharedConnectionTest {
 
     @BeforeAll
@@ -47,8 +39,6 @@ class SqlSharedConnectionTest {
             List<cz.vsb.fei.jat.domain.Employee> employees = unit.employees().findAll();
             assertFalse(employees.isEmpty());
 
-            // The FK check can only pass if this connection sees the
-            // uncommitted customer row -> shared connection proven.
             Rental header = new Rental(0, customer, employees.get(0), branches.get(0),
                     LocalDate.now(), RentalStatus.ACTIVE, List.of());
             unit.rentals().insert(header);

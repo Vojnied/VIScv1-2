@@ -13,11 +13,6 @@ public final class CsvFixture {
     private CsvFixture() {
     }
 
-    /**
-     * Copies data/csv into the given temp directory and builds a text (CSV)
-     * unit-of-work factory over the copy, so tests never touch the real sample
-     * data.
-     */
     public static UnitOfWorkFactory create(Path tempDir) throws IOException {
         Path source = Path.of("data", "csv");
         try (Stream<Path> files = Files.list(source)) {

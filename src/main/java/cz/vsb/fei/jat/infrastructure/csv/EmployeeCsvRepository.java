@@ -55,7 +55,7 @@ public class EmployeeCsvRepository implements EmployeeRepository {
         row.put("branch_id", String.valueOf(employee.branch().id()));
         row.put("first_name", employee.firstName());
         row.put("last_name", employee.lastName());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(Employee.class, id, employee.withId(id));
     }
 

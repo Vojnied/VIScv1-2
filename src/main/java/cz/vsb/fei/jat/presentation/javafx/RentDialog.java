@@ -13,7 +13,6 @@ import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -39,138 +38,119 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/**
- * Modal dialog for creating a rental from the rentable copies (good condition
- * and not rented out).
- * <ul>
- *   <li>An administrator picks the customer and the employee who processes
- *   the rental ({@link RentalService#rent}).</li>
- *   <li>A customer rents for themself and only picks the branch where the
- *   copies are picked up; the list shows only that branch's copies
- *   ({@link RentalService#rentAtBranch}).</li>
- * </ul>
- * Errors are shown inline and keep the dialog open; on success the dialog
- * returns the created rental.
- */
+//Form for creating a new rental
 class RentDialog extends Dialog<Rental> {
 
-    private final RentalService rentals;
+    private final RentalService rentalService;
     private final User actor;
     private final ComboBox<Customer> customerBox = new ComboBox<>();
     private final ComboBox<Employee> employeeBox = new ComboBox<>();
     private final ComboBox<RentalBranch> branchBox = new ComboBox<>();
-    private final TextField search = new TextField();
-    private final ObservableList<CopyRow> rows = FXCollections.observableArrayList();
-    private final FilteredList<CopyRow> visibleRows = new FilteredList<>(rows);
-    private final Label summary = Ui.label("", "muted");
-    private final Label error = Ui.label("", "form-error");
+    private final TextField searchField = new TextField();
+    private final ObservableList<CopyRow> copyRows = FXCollections.observableArrayList();
+    private final FilteredList<CopyRow> visibleRows = new FilteredList<>(copyRows);
+    private final Label summaryLabel = Ui.label("", "muted");
+    private final Label errorLabel = Ui.label("", "form-error");
     private final Label placeholder = Ui.label("", "muted");
 
-    /**
-     * @param presetCustomer customer to preselect (administrator only), or null
-     * @param preselectedCopyIds copies to tick when the dialog opens
-     */
-    RentDialog(RentalService rentals, CustomerService customers, CatalogService catalog,
-               User actor, Customer presetCustomer, List<Integer> preselectedCopyIds) {
-        this.rentals = rentals;
+    RentDialog(RentalService rentalService, CustomerService customerService,
+               CatalogService catalogService, User actor, Customer presetCustomer,
+               List<Integer> preselectedCopyIds) {
+        this.rentalService = rentalService;
         this.actor = actor;
-        Ui.prepare(this);
+        Ui.styleDialog(this);
         setTitle("New rental");
         setHeaderText(actor.isAdmin() ? "Create a rental" : "Rent movies");
 
-        loadRows(catalog, preselectedCopyIds);
+        loadRentableCopies(catalogService, preselectedCopyIds);
 
-        GridPane who = new GridPane();
-        who.setHgap(14);
-        who.setVgap(8);
+        GridPane partiesGrid = new GridPane();
+        partiesGrid.setHgap(14);
+        partiesGrid.setVgap(8);
         if (actor.isAdmin()) {
-            List<Customer> customerList = FxError.call(() -> customers.listCustomers(actor));
+            List<Customer> customerList = FxError.call(() -> customerService.listCustomers(actor));
             customerBox.setItems(FXCollections.observableArrayList(
                     customerList == null ? List.of() : customerList));
             Ui.textCells(customerBox, Ui::customerText);
             customerBox.setPromptText("Choose a customer");
             if (presetCustomer != null) {
-                customerBox.getItems().stream().filter(c -> c.id() == presetCustomer.id())
+                customerBox.getItems().stream().filter(customer -> customer.id() == presetCustomer.id())
                         .findFirst().ifPresent(customerBox::setValue);
             }
-            List<Employee> employeeList = FxError.call(rentals::listEmployees);
+            List<Employee> employeeList = FxError.call(rentalService::listEmployees);
             employeeBox.setItems(FXCollections.observableArrayList(
                     employeeList == null ? List.of() : employeeList));
             Ui.textCells(employeeBox, Ui::employeeText);
             employeeBox.setPromptText("Processed by");
-            // an account linked to an employee always processes rentals as that employee
             if (actor.employeeId() != null) {
-                employeeBox.getItems().stream().filter(e -> e.id() == actor.employeeId())
+                employeeBox.getItems().stream().filter(employee -> employee.id() == actor.employeeId())
                         .findFirst().ifPresent(employeeBox::setValue);
                 employeeBox.setDisable(true);
             }
             customerBox.setMaxWidth(Double.MAX_VALUE);
             employeeBox.setMaxWidth(Double.MAX_VALUE);
-            who.addRow(0, Ui.label("Customer", "form-label"), customerBox);
-            who.addRow(1, Ui.label("Employee", "form-label"), employeeBox);
+            partiesGrid.addRow(0, Ui.label("Customer", "form-label"), customerBox);
+            partiesGrid.addRow(1, Ui.label("Employee", "form-label"), employeeBox);
             GridPane.setHgrow(customerBox, Priority.ALWAYS);
         } else {
-            Customer own = actor.customerId() == null ? null
-                    : FxError.call(() -> customers.getCustomer(actor, actor.customerId()));
-            List<RentalBranch> branches = FxError.call(rentals::listBranches);
+            Customer signedInCustomer = actor.customerId() == null ? null
+                    : FxError.call(() -> customerService.getCustomer(actor, actor.customerId()));
+            List<RentalBranch> branches = FxError.call(rentalService::listBranches);
             branchBox.setItems(FXCollections.observableArrayList(
                     branches == null ? List.of() : branches));
-            Ui.textCells(branchBox, b -> b.name() + "  \u00b7  " + b.address());
+            Ui.textCells(branchBox, branch -> branch.name() + "  \u00b7  " + branch.address());
             branchBox.setMaxWidth(Double.MAX_VALUE);
             branchBox.valueProperty().addListener((obs, old, branch) -> {
-                // copies of other branches cannot be part of this rental
-                rows.stream().filter(r -> branch == null
-                                || r.status.copy().branch().id() != branch.id())
-                        .forEach(r -> r.selected.set(false));
-                updateFilter();
+                copyRows.stream().filter(row -> branch == null
+                                || row.status.copy().branch().id() != branch.id())
+                        .forEach(row -> row.selected.set(false));
+                applyFilter();
             });
             preselectBranch(preselectedCopyIds);
-            who.addRow(0, Ui.label("Customer", "form-label"),
-                    new Label(own == null ? "-" : Ui.fullName(own)));
-            who.addRow(1, Ui.label("Pick-up branch", "form-label"), branchBox);
+            partiesGrid.addRow(0, Ui.label("Customer", "form-label"),
+                    new Label(signedInCustomer == null ? "-" : Ui.fullName(signedInCustomer)));
+            partiesGrid.addRow(1, Ui.label("Pick-up branch", "form-label"), branchBox);
             GridPane.setHgrow(branchBox, Priority.ALWAYS);
         }
 
         ListView<CopyRow> copyList = new ListView<>(visibleRows);
-        copyList.setCellFactory(lv -> new CopyCell());
+        copyList.setCellFactory(listView -> new CopyCell());
         copyList.setPrefHeight(300);
         copyList.setPlaceholder(placeholder);
-        search.textProperty().addListener((obs, old, text) -> updateFilter());
-        updateFilter();
+        searchField.textProperty().addListener((obs, old, text) -> applyFilter());
+        applyFilter();
 
-        error.managedProperty().bind(error.visibleProperty());
-        error.setVisible(false);
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
+        errorLabel.setVisible(false);
         updateSummary();
 
-        HBox summaryRow = new HBox(10, summary);
+        HBox summaryRow = new HBox(10, summaryLabel);
         summaryRow.setAlignment(Pos.CENTER_LEFT);
-        VBox content = new VBox(12, who,
+        VBox content = new VBox(12, partiesGrid,
                 Ui.section("Rentable copies"),
-                Ui.searchField(search, "Filter by title, format or branch"),
-                copyList, summaryRow, error);
+                Ui.searchField(searchField, "Filter by title, format or branch"),
+                copyList, summaryRow, errorLabel);
         content.setPrefWidth(620);
         getDialogPane().setContent(content);
 
-        ButtonType rent = new ButtonType("Rent", ButtonBar.ButtonData.OK_DONE);
-        getDialogPane().getButtonTypes().addAll(rent, ButtonType.CANCEL);
-        Button rentButton = (Button) getDialogPane().lookupButton(rent);
+        ButtonType rentType = new ButtonType("Rent", ButtonBar.ButtonData.OK_DONE);
+        getDialogPane().getButtonTypes().addAll(rentType, ButtonType.CANCEL);
+        Button rentButton = (Button) getDialogPane().lookupButton(rentType);
         rentButton.addEventFilter(ActionEvent.ACTION, event -> {
             try {
                 setResult(createRental());
             } catch (RuntimeException e) {
-                error.setText(e.getMessage());
-                error.setVisible(true);
+                errorLabel.setText(e.getMessage());
+                errorLabel.setVisible(true);
                 event.consume();
             }
         });
-        // Keep the Rental stored by the button filter instead of letting
-        // JavaFX cast the clicked ButtonType to Rental.
-        setResultConverter(buttonType -> buttonType == rent ? getResult() : null);
+        setResultConverter(buttonType -> buttonType == rentType ? getResult() : null);
     }
 
     private Rental createRental() {
-        List<Integer> copyIds = rows.stream().filter(CopyRow::isSelected)
-                .map(r -> r.status.copy().id()).toList();
+        List<Integer> copyIds = copyRows.stream().filter(CopyRow::isSelected)
+                .map(row -> row.status.copy().id()).toList();
         if (actor.isAdmin()) {
             Customer customer = customerBox.getValue();
             Employee employee = employeeBox.getValue();
@@ -180,7 +160,7 @@ class RentDialog extends Dialog<Rental> {
             if (copyIds.isEmpty()) {
                 throw new IllegalArgumentException("Select at least one copy.");
             }
-            return rentals.rent(actor, customer.id(), employee.id(), copyIds);
+            return rentalService.rent(actor, customer.id(), employee.id(), copyIds);
         }
         RentalBranch branch = branchBox.getValue();
         if (branch == null) {
@@ -192,11 +172,11 @@ class RentDialog extends Dialog<Rental> {
         if (actor.customerId() == null) {
             throw new IllegalArgumentException("This account is not linked to a customer.");
         }
-        return rentals.rentAtBranch(actor, actor.customerId(), branch.id(), copyIds);
+        return rentalService.rentAtBranch(actor, actor.customerId(), branch.id(), copyIds);
     }
 
-    private void loadRows(CatalogService catalog, List<Integer> preselected) {
-        List<MovieSummary> movies = FxError.call(catalog::listCatalog);
+    private void loadRentableCopies(CatalogService catalogService, List<Integer> preselected) {
+        List<MovieSummary> movies = FxError.call(catalogService::listCatalog);
         if (movies == null) {
             return;
         }
@@ -205,54 +185,51 @@ class RentDialog extends Dialog<Rental> {
                 CopyRow row = new CopyRow(movie, status);
                 row.selected.set(preselected.contains(status.copy().id()));
                 row.selected.addListener((obs, old, value) -> updateSummary());
-                rows.add(row);
+                copyRows.add(row);
             }
         }
     }
 
     private void preselectBranch(List<Integer> preselectedCopyIds) {
-        rows.stream()
-                .filter(r -> preselectedCopyIds.contains(r.status.copy().id()))
+        copyRows.stream()
+                .filter(row -> preselectedCopyIds.contains(row.status.copy().id()))
                 .findFirst()
-                .flatMap(r -> branchBox.getItems().stream()
-                        .filter(b -> b.id() == r.status.copy().branch().id()).findFirst())
+                .flatMap(row -> branchBox.getItems().stream()
+                        .filter(branch -> branch.id() == row.status.copy().branch().id()).findFirst())
                 .ifPresent(branchBox::setValue);
     }
 
-    private void updateFilter() {
-        String needle = search.getText() == null ? ""
-                : search.getText().trim().toLowerCase(Locale.ROOT);
+    private void applyFilter() {
+        String query = searchField.getText() == null ? ""
+                : searchField.getText().trim().toLowerCase(Locale.ROOT);
         RentalBranch branch = branchBox.getValue();
         placeholder.setText(actor.isAdmin() || branch != null
                 ? "No rentable copy matches" : "Choose a pick-up branch first");
         visibleRows.setPredicate(row ->
                 (actor.isAdmin() || (branch != null && row.status.copy().branch().id() == branch.id()))
-                        && row.searchText().contains(needle));
+                        && row.searchText().contains(query));
     }
 
     private void updateSummary() {
-        List<CopyRow> selected = rows.stream().filter(CopyRow::isSelected).toList();
+        List<CopyRow> selected = copyRows.stream().filter(CopyRow::isSelected).toList();
         BigDecimal total = selected.stream().map(CopyRow::price)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (selected.isEmpty()) {
-            summary.setText("No copy selected");
+            summaryLabel.setText("No copy selected");
         } else {
-            summary.setText(selected.size() + (selected.size() == 1 ? " copy" : " copies")
+            summaryLabel.setText(selected.size() + (selected.size() == 1 ? " copy" : " copies")
                     + "  \u00b7  total " + Ui.money(total)
-                    + "  \u00b7  due back " + rentals.today().plusDays(7));
+                    + "  \u00b7  due back " + rentalService.today().plusDays(7));
         }
     }
 
-    /**
-     * One rentable copy; the selection survives filtering.
-     */
     private static final class CopyRow {
-        private final MovieSummary movie;
+        private final MovieSummary summary;
         private final CopyStatus status;
         private final BooleanProperty selected = new SimpleBooleanProperty(false);
 
-        CopyRow(MovieSummary movie, CopyStatus status) {
-            this.movie = movie;
+        CopyRow(MovieSummary summary, CopyStatus status) {
+            this.summary = summary;
             this.status = status;
         }
 
@@ -265,27 +242,23 @@ class RentDialog extends Dialog<Rental> {
         }
 
         String searchText() {
-            return (movie.movie().title() + " " + status.copy().format().dbValue() + " "
+            return (summary.movie().title() + " " + status.copy().format().dbValue() + " "
                     + status.copy().branch().name()).toLowerCase(Locale.ROOT);
         }
     }
 
-    /**
-     * Check box, title, format/branch line and price; clicking anywhere on
-     * the row toggles the selection.
-     */
     private static final class CopyCell extends ListCell<CopyRow> {
-        private final CheckBox check = new CheckBox();
+        private final CheckBox checkBox = new CheckBox();
         private final Label title = Ui.label("", "copy-format");
-        private final Label meta = Ui.label("", "muted");
+        private final Label details = Ui.label("", "muted");
         private final Label price = Ui.label("", "muted");
-        private final HBox box = new HBox(12, check, new VBox(2, title, meta), Ui.spacer(), price);
-        private CopyRow bound;
+        private final HBox layout = new HBox(12, checkBox, new VBox(2, title, details), Ui.spacer(), price);
+        private CopyRow boundRow;
 
         CopyCell() {
-            box.setAlignment(Pos.CENTER_LEFT);
-            check.setMouseTransparent(true);
-            check.setFocusTraversable(false);
+            layout.setAlignment(Pos.CENTER_LEFT);
+            checkBox.setMouseTransparent(true);
+            checkBox.setFocusTraversable(false);
             setOnMouseClicked(e -> {
                 if (getItem() != null) {
                     getItem().selected.set(!getItem().isSelected());
@@ -296,21 +269,21 @@ class RentDialog extends Dialog<Rental> {
         @Override
         protected void updateItem(CopyRow row, boolean empty) {
             super.updateItem(row, empty);
-            if (bound != null) {
-                check.selectedProperty().unbindBidirectional(bound.selected);
-                bound = null;
+            if (boundRow != null) {
+                checkBox.selectedProperty().unbindBidirectional(boundRow.selected);
+                boundRow = null;
             }
             if (empty || row == null) {
                 setGraphic(null);
                 return;
             }
-            bound = row;
-            check.selectedProperty().bindBidirectional(row.selected);
-            title.setText(row.movie.movie().title());
-            meta.setText(row.status.copy().format().dbValue() + "  \u00b7  "
+            boundRow = row;
+            checkBox.selectedProperty().bindBidirectional(row.selected);
+            title.setText(row.summary.movie().title());
+            details.setText(row.status.copy().format().dbValue() + "  \u00b7  "
                     + row.status.copy().branch().name() + "  \u00b7  copy #" + row.status.copy().id());
             price.setText(Ui.money(row.price()));
-            setGraphic(box);
+            setGraphic(layout);
         }
     }
 }

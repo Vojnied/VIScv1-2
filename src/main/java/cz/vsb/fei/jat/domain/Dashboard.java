@@ -3,10 +3,7 @@ package cz.vsb.fei.jat.domain;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Administrator overview: headline numbers, the revenue of the last months,
- * the most rented movies, rentals per format and branch and the overdue list.
- */
+//Numbers and lists shown on the administrator dashboard
 public record Dashboard(
         BigDecimal revenueThisMonth,
         long rentalsThisMonth,

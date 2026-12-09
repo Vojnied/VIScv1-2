@@ -16,7 +16,8 @@ import java.util.Optional;
 
 public class RentalSqlRepository implements RentalRepository {
 
-    private static final String SELECT =
+    //Rentals with customer, employee, branch and items in one query
+    private static final String SELECT_RENTALS =
             "SELECT r.rental_id AS r_id, r.rental_date AS r_rental_date, r.status AS r_status, "
                     + "c.customer_id AS c_id, c.first_name AS c_first_name, "
                     + "c.last_name AS c_last_name, c.phone AS c_phone, "
@@ -58,20 +59,14 @@ public class RentalSqlRepository implements RentalRepository {
         if (known != null) {
             return Optional.of(known);
         }
-        return load("r.rental_id = ?", new Object[]{id}).stream().findFirst();
+        return findWhere("r.rental_id = ?", new Object[]{id}).stream().findFirst();
     }
 
     @Override
     public List<Rental> findAll() {
-        return load("", new Object[0]);
+        return findWhere("", new Object[0]);
     }
 
-    /**
-     * Inserts exactly one rental header row and returns it with its id; the
-     * items are NOT inserted here (they belong to RentalItemRepository).
-     * Deliberately NOT registered in the identity map: this header has no
-     * items yet, so caching it would poison later aggregate reads.
-     */
     @Override
     public Rental insert(Rental rental) {
         int rentalId = jdbc.insertReturningKey(
@@ -85,17 +80,17 @@ public class RentalSqlRepository implements RentalRepository {
 
     @Override
     public List<Rental> findByCustomer(int customerId) {
-        return load("r.customer_id = ?", new Object[]{customerId});
+        return findWhere("r.customer_id = ?", new Object[]{customerId});
     }
 
     @Override
     public List<Rental> findActive() {
-        return load("r.status = N'Active'", new Object[0]);
+        return findWhere("r.status = N'Active'", new Object[0]);
     }
 
     @Override
     public List<Rental> findActiveByCustomer(int customerId) {
-        return load("r.status = N'Active' AND r.customer_id = ?", new Object[]{customerId});
+        return findWhere("r.status = N'Active' AND r.customer_id = ?", new Object[]{customerId});
     }
 
     @Override
@@ -121,8 +116,9 @@ public class RentalSqlRepository implements RentalRepository {
         identityMap.remove(Rental.class, rentalId);
     }
 
-    private List<Rental> load(String where, Object[] params) {
-        String sql = SELECT + (where.isEmpty() ? "" : " WHERE " + where)
+    //Loads rentals matching the condition, one result row per item
+    private List<Rental> findWhere(String where, Object[] params) {
+        String sql = SELECT_RENTALS + (where.isEmpty() ? "" : " WHERE " + where)
                 + " ORDER BY r.rental_id, ri.rental_item_id";
         LinkedHashMap<Integer, RentalMapper.RentalBuilder> builders = new LinkedHashMap<>();
         jdbc.query(sql, params, rs -> {

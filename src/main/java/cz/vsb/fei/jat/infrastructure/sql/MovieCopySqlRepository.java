@@ -1,6 +1,9 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.domain.MovieCopy;
+import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.CopyMapper;
 import cz.vsb.fei.jat.repository.MovieCopyRepository;
@@ -90,15 +93,14 @@ public class MovieCopySqlRepository implements MovieCopyRepository {
                         + "WHERE copy_id = ?",
                 new Object[]{copy.branch().id(), copy.condition().dbValue(), copy.id()});
         if (rows == 0) {
-            throw new cz.vsb.fei.jat.domain.NotFoundException("Copy " + copy.id() + " does not exist");
+            throw new NotFoundException("Copy " + copy.id() + " does not exist");
         }
         identityMap.remove(MovieCopy.class, copy.id());
-        invalidateRentals();
+        forgetCachedRentals();
     }
 
-    /** Aggregates built from the changed row must be rebuilt on the next read. */
-    private void invalidateRentals() {
-        identityMap.removeAll(cz.vsb.fei.jat.domain.Rental.class);
-        identityMap.removeAll(cz.vsb.fei.jat.domain.RentalItem.class);
+    private void forgetCachedRentals() {
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }

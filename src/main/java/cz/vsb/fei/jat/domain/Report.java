@@ -4,11 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Rentals of a period (rental date between {@code from} and {@code to},
- * inclusive) grouped by movie, customer, employee and branch. Each list is
- * sorted by the number of items, most first.
- */
+//Rented items of a period grouped by movie, customer, employee and branch
 public record Report(
         LocalDate from,
         LocalDate to,

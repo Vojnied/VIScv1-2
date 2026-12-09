@@ -23,7 +23,7 @@ import java.util.Optional;
 public class RentalCsvRepository implements RentalRepository {
 
     private static final String TABLE = "Rental";
-    private static final String ITEM = "RentalItem";
+    private static final String ITEM_TABLE = "RentalItem";
 
     private final TextUnitOfWork unit;
     private final IdentityMap identityMap;
@@ -49,7 +49,7 @@ public class RentalCsvRepository implements RentalRepository {
             copiesById.put(copy.id(), copy);
         }
         Map<Integer, List<Map<String, String>>> itemsByRental = new HashMap<>();
-        for (Map<String, String> row : unit.loader().rows(ITEM)) {
+        for (Map<String, String> row : unit.loader().rows(ITEM_TABLE)) {
             itemsByRental.computeIfAbsent(CsvLoader.integer(row, "rental_id"),
                     key -> new ArrayList<>()).add(row);
         }
@@ -62,12 +62,6 @@ public class RentalCsvRepository implements RentalRepository {
         return rentals;
     }
 
-    /**
-     * Inserts exactly one rental header row and returns it with its id; the
-     * items are NOT inserted here (they belong to RentalItemRepository).
-     * Deliberately NOT registered in the identity map: this header has no
-     * items yet, so caching it would poison later aggregate reads.
-     */
     @Override
     public Rental insert(Rental rental) {
         int rentalId = unit.nextId(TABLE, "rental_id");
@@ -78,7 +72,7 @@ public class RentalCsvRepository implements RentalRepository {
         rentalRow.put("branch_id", String.valueOf(rental.branch().id()));
         rentalRow.put("rental_date", rental.rentalDate().toString());
         rentalRow.put("status", rental.status().dbValue());
-        unit.stage(TABLE, rentalRow);
+        unit.stageAppend(TABLE, rentalRow);
         return rental.withId(rentalId);
     }
 
@@ -117,7 +111,7 @@ public class RentalCsvRepository implements RentalRepository {
 
     @Override
     public void markItemReturned(int rentalItemId, LocalDate returnDate) {
-        List<Map<String, String>> rows = unit.rowsForWrite(ITEM);
+        List<Map<String, String>> rows = unit.rowsForWrite(ITEM_TABLE);
         boolean found = false;
         for (Map<String, String> row : rows) {
             if (CsvLoader.integer(row, "rental_item_id") == rentalItemId) {
@@ -128,7 +122,7 @@ public class RentalCsvRepository implements RentalRepository {
         if (!found) {
             throw new NotFoundException("Rental item " + rentalItemId + " does not exist");
         }
-        unit.replace(ITEM, rows);
+        unit.stageReplace(ITEM_TABLE, rows);
         identityMap.remove(RentalItem.class, rentalItemId);
         identityMap.removeAll(Rental.class);
     }
@@ -146,16 +140,16 @@ public class RentalCsvRepository implements RentalRepository {
         if (!found) {
             throw new NotFoundException("Rental " + rentalId + " does not exist");
         }
-        unit.replace(TABLE, rows);
+        unit.stageReplace(TABLE, rows);
         identityMap.remove(Rental.class, rentalId);
     }
 
     @Override
     public void deleteOpenItems(int rentalId) {
-        List<Map<String, String>> rows = unit.rowsForWrite(ITEM);
+        List<Map<String, String>> rows = unit.rowsForWrite(ITEM_TABLE);
         rows.removeIf(row -> CsvLoader.integer(row, "rental_id") == rentalId
                 && CsvLoader.date(row, "return_date") == null);
-        unit.replace(ITEM, rows);
+        unit.stageReplace(ITEM_TABLE, rows);
         identityMap.removeAll(RentalItem.class);
         identityMap.remove(Rental.class, rentalId);
     }

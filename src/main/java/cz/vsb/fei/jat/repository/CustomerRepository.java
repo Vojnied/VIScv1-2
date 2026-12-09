@@ -13,6 +13,5 @@ public interface CustomerRepository {
 
     Customer insert(Customer customer);
 
-    /** Rewrites name and phone of an existing customer. */
     void update(Customer customer);
 }

@@ -7,12 +7,10 @@ import cz.vsb.fei.jat.domain.NotFoundException;
 import java.util.function.Supplier;
 
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 
-/**
- * Shared error handling for UI actions: service failures (business rules,
- * missing entities, datasource problems) and unexpected runtime errors are
- * shown as alert dialogs instead of crashing the FX thread.
- */
+//Runs UI actions and shows their errors in dialogs
 final class FxError {
 
     private FxError() {
@@ -25,47 +23,37 @@ final class FxError {
         });
     }
 
-    /**
-     * Runs the action and returns its result, or null when it failed.
-     */
     static <T> T call(Supplier<T> action) {
         try {
             return action.get();
         } catch (BusinessRuleException | NotFoundException | DataAccessException e) {
-            alert(e.getMessage());
+            showError(e.getMessage());
             return null;
         } catch (NumberFormatException e) {
-            alert("Please enter a valid number. " + e.getMessage());
+            showError("Please enter a valid number. " + e.getMessage());
             return null;
         } catch (RuntimeException e) {
-            alert(e.getMessage());
+            showError(e.getMessage());
             return null;
         }
     }
 
-    /**
-     * Shows an informational validation message as a dialog.
-     */
-    static void show(String message) {
-        Alert alert = Ui.prepare(new Alert(Alert.AlertType.WARNING, message));
+    static void showWarning(String message) {
+        Alert alert = Ui.styleDialog(new Alert(Alert.AlertType.WARNING, message));
         alert.setHeaderText("Check your input");
         alert.showAndWait();
     }
 
-    /**
-     * Asks a yes/no question; returns true when the user confirmed.
-     */
     static boolean confirm(String header, String message, String confirmText) {
-        javafx.scene.control.ButtonType yes = new javafx.scene.control.ButtonType(
-                confirmText, javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        Alert alert = Ui.prepare(new Alert(Alert.AlertType.CONFIRMATION, message,
-                yes, javafx.scene.control.ButtonType.CANCEL));
+        ButtonType confirmType = new ButtonType(confirmText, ButtonBar.ButtonData.OK_DONE);
+        Alert alert = Ui.styleDialog(new Alert(Alert.AlertType.CONFIRMATION, message,
+                confirmType, ButtonType.CANCEL));
         alert.setHeaderText(header);
-        return alert.showAndWait().filter(answer -> answer == yes).isPresent();
+        return alert.showAndWait().filter(answer -> answer == confirmType).isPresent();
     }
 
-    private static void alert(String message) {
-        Alert alert = Ui.prepare(new Alert(Alert.AlertType.ERROR,
+    private static void showError(String message) {
+        Alert alert = Ui.styleDialog(new Alert(Alert.AlertType.ERROR,
                 message == null ? "Unexpected error" : message));
         alert.setHeaderText("Operation failed");
         alert.showAndWait();

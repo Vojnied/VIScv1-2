@@ -14,11 +14,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Function;
 
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.SimpleObjectProperty;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -26,23 +23,21 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-/**
- * Active rentals (all of them for an administrator, the user's own for a
- * customer) with summary tiles, search and an overdue filter; the items of
- * the selected rental can be returned one by one, or the whole rental can be
- * cancelled. Overdue rentals and items are highlighted.
- */
+//Active rentals and their items
 class RentalsView implements View {
 
     private static final PseudoClass OVERDUE = PseudoClass.getPseudoClass("overdue");
@@ -55,18 +50,18 @@ class RentalsView implements View {
 
     private final VBox pane = new VBox();
     private final ObservableList<Rental> rentals = FXCollections.observableArrayList();
-    private final FilteredList<Rental> filtered = new FilteredList<>(rentals);
-    private final TableView<Rental> rentalsTable = new TableView<>(filtered);
+    private final FilteredList<Rental> visibleRentals = new FilteredList<>(rentals);
+    private final TableView<Rental> rentalsTable = new TableView<>(visibleRentals);
     private final TableView<RentalItem> itemsTable = new TableView<>();
-    private final TextField search = new TextField();
+    private final TextField searchField = new TextField();
     private final CheckBox overdueOnly = new CheckBox("Overdue only");
     private final Label countLabel = Ui.label("", "muted");
     private final Label itemsTitle = Ui.label("", "card-title");
     private final Label statActive = Ui.label("0", "stat-value");
-    private final Label statOpen = Ui.label("0", "stat-value");
+    private final Label statItemsOut = Ui.label("0", "stat-value");
     private final Label statOverdue = Ui.label("0", "stat-value");
-    private final Label statValue = Ui.label("0.00", "stat-value");
-    private final VBox overdueTile = stat(statOverdue, "Overdue items");
+    private final Label statTotalValue = Ui.label("0.00", "stat-value");
+    private final VBox overdueTile = statTile(statOverdue, "Overdue items");
 
     private LocalDate today = LocalDate.now();
     private Runnable changeListener;
@@ -95,18 +90,19 @@ class RentalsView implements View {
                         : "Movies you have at home right now and when they are due back.",
                 refresh, history, rent);
 
+        VBox totalValueTile = statTile(statTotalValue, "Value of active rentals");
+        totalValueTile.getStyleClass().add("stat-accent");
         HBox stats = new HBox(12,
-                stat(statActive, "Active rentals"),
-                stat(statOpen, "Items out"),
+                statTile(statActive, "Active rentals"),
+                statTile(statItemsOut, "Items out"),
                 overdueTile,
-                stat(statValue, "Value of active rentals"));
-        ((VBox) stats.getChildren().get(3)).getStyleClass().add("stat-accent");
+                totalValueTile);
 
-        search.textProperty().addListener((obs, old, text) -> applyFilter());
+        searchField.textProperty().addListener((obs, old, text) -> applyFilter());
         overdueOnly.selectedProperty().addListener((obs, old, value) -> applyFilter());
-        Node searchBox = Ui.searchField(search, actor.isAdmin()
+        StackPane searchBox = Ui.searchField(searchField, actor.isAdmin()
                 ? "Search by customer, movie or rental #" : "Search by movie or rental #");
-        ((javafx.scene.layout.Region) searchBox).setPrefWidth(320);
+        searchBox.setPrefWidth(320);
         HBox filters = new HBox(12, searchBox, overdueOnly, Ui.spacer(), countLabel);
         filters.setAlignment(Pos.CENTER_LEFT);
 
@@ -116,12 +112,12 @@ class RentalsView implements View {
             RentalItem item = itemsTable.getSelectionModel().getSelectedItem();
             return item == null || item.isReturned();
         }, itemsTable.getSelectionModel().selectedItemProperty()));
-        returnButton.setOnAction(e -> returnSelected());
+        returnButton.setOnAction(e -> returnSelectedItem());
         Button cancelButton = new Button("Cancel rental", Ui.icon(Ui.Icons.CLOSE, 16));
         cancelButton.getStyleClass().add("danger");
         cancelButton.disableProperty().bind(
                 rentalsTable.getSelectionModel().selectedItemProperty().isNull());
-        cancelButton.setOnAction(e -> cancelSelected());
+        cancelButton.setOnAction(e -> cancelSelectedRental());
         HBox itemsHeader = new HBox(10, itemsTitle, Ui.spacer(), returnButton, cancelButton);
         itemsHeader.setAlignment(Pos.CENTER_LEFT);
         itemsTable.setPrefHeight(190);
@@ -152,29 +148,29 @@ class RentalsView implements View {
     public void refresh() {
         today = rentalService.today();
         Rental selected = rentalsTable.getSelectionModel().getSelectedItem();
-        List<Rental> fresh = new ArrayList<>(rentalService.listActiveRentals(actor));
-        fresh.sort(Comparator.comparing(this::nextDue));
-        rentals.setAll(fresh);
+        List<Rental> loaded = new ArrayList<>(rentalService.listActiveRentals(actor));
+        loaded.sort(Comparator.comparing(this::nextDue));
+        rentals.setAll(loaded);
         updateStats();
         applyFilter();
         if (selected != null) {
-            filtered.stream().filter(r -> r.id() == selected.id()).findFirst()
-                    .ifPresent(r -> rentalsTable.getSelectionModel().select(r));
+            visibleRentals.stream().filter(rental -> rental.id() == selected.id()).findFirst()
+                    .ifPresent(rental -> rentalsTable.getSelectionModel().select(rental));
         }
         showItems(rentalsTable.getSelectionModel().getSelectedItem());
     }
 
     private void updateStats() {
-        long open = rentals.stream().flatMap(r -> r.items().stream())
-                .filter(i -> !i.isReturned()).count();
-        long overdue = rentals.stream().flatMap(r -> r.items().stream())
-                .filter(i -> i.isOverdue(today)).count();
-        BigDecimal value = rentals.stream().map(Rental::totalPrice)
+        long itemsOut = rentals.stream().flatMap(rental -> rental.items().stream())
+                .filter(item -> !item.isReturned()).count();
+        long overdue = rentals.stream().flatMap(rental -> rental.items().stream())
+                .filter(item -> item.isOverdue(today)).count();
+        BigDecimal totalValue = rentals.stream().map(Rental::totalPrice)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         statActive.setText(String.valueOf(rentals.size()));
-        statOpen.setText(String.valueOf(open));
+        statItemsOut.setText(String.valueOf(itemsOut));
         statOverdue.setText(String.valueOf(overdue));
-        statValue.setText(Ui.money(value));
+        statTotalValue.setText(Ui.money(totalValue));
         overdueTile.getStyleClass().remove("stat-danger");
         if (overdue > 0) {
             overdueTile.getStyleClass().add("stat-danger");
@@ -182,11 +178,11 @@ class RentalsView implements View {
     }
 
     private void applyFilter() {
-        String needle = search.getText() == null ? ""
-                : search.getText().trim().toLowerCase(Locale.ROOT);
-        filtered.setPredicate(r -> (!overdueOnly.isSelected() || isOverdue(r))
-                && searchText(r).contains(needle));
-        countLabel.setText(filtered.size() + " of " + rentals.size() + " rentals");
+        String query = searchField.getText() == null ? ""
+                : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        visibleRentals.setPredicate(rental -> (!overdueOnly.isSelected() || isOverdue(rental))
+                && searchText(rental).contains(query));
+        countLabel.setText(visibleRentals.size() + " of " + rentals.size() + " rentals");
     }
 
     private String searchText(Rental rental) {
@@ -194,16 +190,16 @@ class RentalsView implements View {
         if (actor.isAdmin()) {
             text.append(Ui.fullName(rental.customer())).append(' ');
         }
-        rental.items().forEach(i -> text.append(i.copy().movie().title()).append(' '));
+        rental.items().forEach(item -> text.append(item.copy().movie().title()).append(' '));
         return text.toString().toLowerCase(Locale.ROOT);
     }
 
     private boolean isOverdue(Rental rental) {
-        return rental.items().stream().anyMatch(i -> i.isOverdue(today));
+        return rental.items().stream().anyMatch(item -> item.isOverdue(today));
     }
 
     private LocalDate nextDue(Rental rental) {
-        return rental.items().stream().filter(i -> !i.isReturned())
+        return rental.items().stream().filter(item -> !item.isReturned())
                 .map(RentalItem::dueDate).min(Comparator.naturalOrder())
                 .orElse(LocalDate.MAX);
     }
@@ -212,21 +208,21 @@ class RentalsView implements View {
         RentDialog dialog = new RentDialog(rentalService, customerService, catalogService,
                 actor, null, List.of());
         dialog.showAndWait().ifPresent(rental -> {
-            afterMutation();
+            notifyDataChanged();
             Ui.toast("Rental #" + rental.id() + " created \u00b7 total "
                     + Ui.money(rental.totalPrice()));
         });
     }
 
-    private void returnSelected() {
+    private void returnSelectedItem() {
         Rental rental = rentalsTable.getSelectionModel().getSelectedItem();
-        RentalItem selected = itemsTable.getSelectionModel().getSelectedItem();
-        if (rental == null || selected == null) {
+        RentalItem selectedItem = itemsTable.getSelectionModel().getSelectedItem();
+        if (rental == null || selectedItem == null) {
             return;
         }
         boolean damaged = false;
         if (actor.isAdmin()) {
-            java.util.Optional<Boolean> answer = askCondition(selected);
+            Optional<Boolean> answer = askIfDamaged(selectedItem);
             if (answer.isEmpty()) {
                 return;
             }
@@ -234,30 +230,26 @@ class RentalsView implements View {
         }
         boolean markDamaged = damaged;
         RentalItem returned = FxError.call(() ->
-                rentalService.returnItem(actor, selected.id(), markDamaged));
+                rentalService.returnItem(actor, selectedItem.id(), markDamaged));
         if (returned == null) {
             return;
         }
-        long stillOpen = rental.items().stream()
-                .filter(i -> !i.isReturned() && i.id() != selected.id()).count();
-        afterMutation();
+        long itemsStillOut = rental.items().stream()
+                .filter(item -> !item.isReturned() && item.id() != selectedItem.id()).count();
+        notifyDataChanged();
         if (markDamaged) {
-            Ui.toast("\u201c" + selected.copy().movie().title() + "\u201d returned \u00b7 copy #"
-                    + selected.copy().id() + " marked Damaged");
+            Ui.toast("\u201c" + selectedItem.copy().movie().title() + "\u201d returned \u00b7 copy #"
+                    + selectedItem.copy().id() + " marked Damaged");
             return;
         }
-        Ui.toast(stillOpen == 0
-                ? "\u201c" + selected.copy().movie().title() + "\u201d returned \u00b7 rental #"
-                + rental.id() + " completed"
-                : "\u201c" + selected.copy().movie().title() + "\u201d returned");
+        String title = selectedItem.copy().movie().title();
+        Ui.toast(itemsStillOut == 0
+                ? "\u201c" + title + "\u201d returned \u00b7 rental #" + rental.id() + " completed"
+                : "\u201c" + title + "\u201d returned");
     }
 
-    /**
-     * Staff check of the returned copy: empty when the return was cancelled,
-     * otherwise whether the copy came back damaged.
-     */
-    private java.util.Optional<Boolean> askCondition(RentalItem item) {
-        javafx.scene.control.Dialog<Boolean> dialog = Ui.prepare(new javafx.scene.control.Dialog<>());
+    private Optional<Boolean> askIfDamaged(RentalItem item) {
+        Dialog<Boolean> dialog = Ui.styleDialog(new Dialog<>());
         dialog.setTitle("Return item");
         dialog.setHeaderText("Return \u201c" + item.copy().movie().title() + "\u201d ("
                 + item.copy().format().dbValue() + ", copy #" + item.copy().id() + ")");
@@ -268,14 +260,13 @@ class RentalsView implements View {
         VBox content = new VBox(10, Ui.itemStatusPill(item, today), damaged, hint);
         content.setPrefWidth(380);
         dialog.getDialogPane().setContent(content);
-        javafx.scene.control.ButtonType ok = new javafx.scene.control.ButtonType("Return item",
-                javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(ok, javafx.scene.control.ButtonType.CANCEL);
-        dialog.setResultConverter(button -> button == ok ? damaged.isSelected() : null);
+        ButtonType returnType = new ButtonType("Return item", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(returnType, ButtonType.CANCEL);
+        dialog.setResultConverter(button -> button == returnType ? damaged.isSelected() : null);
         return dialog.showAndWait();
     }
 
-    private void cancelSelected() {
+    private void cancelSelectedRental() {
         Rental selected = rentalsTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
             return;
@@ -293,7 +284,7 @@ class RentalsView implements View {
             return Boolean.TRUE;
         });
         if (cancelled != null) {
-            afterMutation();
+            notifyDataChanged();
             Ui.toast("Rental #" + selected.id() + " cancelled");
         }
     }
@@ -311,7 +302,7 @@ class RentalsView implements View {
         }
     }
 
-    private void afterMutation() {
+    private void notifyDataChanged() {
         if (changeListener != null) {
             changeListener.run();
         } else {
@@ -319,7 +310,7 @@ class RentalsView implements View {
         }
     }
 
-    private static VBox stat(Label value, String caption) {
+    private static VBox statTile(Label value, String caption) {
         VBox tile = new VBox(2, value, Ui.label(caption, "stat-label"));
         tile.getStyleClass().add("stat");
         return tile;
@@ -327,30 +318,30 @@ class RentalsView implements View {
 
     private void buildRentalColumns() {
         List<TableColumn<Rental, ?>> columns = new ArrayList<>();
-        columns.add(Columns.text("#", 55, r -> String.valueOf(r.id())));
+        columns.add(Columns.text("#", 55, rental -> String.valueOf(rental.id())));
         if (actor.isAdmin()) {
-            columns.add(Columns.text("Customer", 190, r -> Ui.customerText(r.customer())));
+            columns.add(Columns.text("Customer", 190, rental -> Ui.customerText(rental.customer())));
         }
-        columns.add(Columns.text("Rented", 100, r -> String.valueOf(r.rentalDate())));
-        columns.add(Columns.text("Movies", 240, r -> r.items().stream()
-                .map(i -> i.copy().movie().title())
-                .reduce((a, b) -> a + ", " + b).orElse("\u2014")));
-        columns.add(Columns.text("Items", 80, r -> {
-            long open = r.items().stream().filter(i -> !i.isReturned()).count();
-            return open + " / " + r.items().size() + " out";
+        columns.add(Columns.text("Rented", 100, rental -> String.valueOf(rental.rentalDate())));
+        columns.add(Columns.text("Movies", 240, rental -> rental.items().stream()
+                .map(item -> item.copy().movie().title())
+                .reduce((first, second) -> first + ", " + second).orElse("\u2014")));
+        columns.add(Columns.text("Items", 80, rental -> {
+            long itemsOut = rental.items().stream().filter(item -> !item.isReturned()).count();
+            return itemsOut + " / " + rental.items().size() + " out";
         }));
-        columns.add(Columns.text("Next due", 100, r -> {
-            LocalDate due = nextDue(r);
+        columns.add(Columns.text("Next due", 100, rental -> {
+            LocalDate due = nextDue(rental);
             return due.equals(LocalDate.MAX) ? "\u2014" : String.valueOf(due);
         }));
-        columns.add(Columns.text("Branch", 100, r -> r.branch().name()));
-        columns.add(Columns.text("Total", 80, r -> Ui.money(r.totalPrice())));
-        columns.add(Columns.node("Status", 100, r -> Ui.rentalStatusPill(r.status(), isOverdue(r))));
+        columns.add(Columns.text("Branch", 100, rental -> rental.branch().name()));
+        columns.add(Columns.text("Total", 80, rental -> Ui.money(rental.totalPrice())));
+        columns.add(Columns.node("Status", 100, rental -> Ui.rentalStatusPill(rental.status(), isOverdue(rental))));
         rentalsTable.getColumns().setAll(columns);
         rentalsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         rentalsTable.setPlaceholder(new Label(actor.isAdmin()
                 ? "No active rentals" : "You have no movies at home. Rent one in the catalog!"));
-        rentalsTable.setRowFactory(tv -> new TableRow<>() {
+        rentalsTable.setRowFactory(table -> new TableRow<>() {
             @Override
             protected void updateItem(Rental rental, boolean empty) {
                 super.updateItem(rental, empty);
@@ -361,16 +352,16 @@ class RentalsView implements View {
 
     private void buildItemColumns() {
         List<TableColumn<RentalItem, ?>> columns = new ArrayList<>();
-        columns.add(Columns.text("Item", 60, i -> String.valueOf(i.id())));
-        columns.add(Columns.text("Movie", 260, i -> i.copy().movie().title()));
-        columns.add(Columns.text("Copy", 160, i -> i.copy().format().dbValue() + "  \u00b7  #"
-                + i.copy().id() + " " + i.copy().branch().name()));
-        columns.add(Columns.text("Price", 70, i -> Ui.money(i.price())));
-        columns.add(Columns.text("Due", 100, i -> String.valueOf(i.dueDate())));
-        columns.add(Columns.node("Status", 160, i -> Ui.itemStatusPill(i, today)));
+        columns.add(Columns.text("Item", 60, item -> String.valueOf(item.id())));
+        columns.add(Columns.text("Movie", 260, item -> item.copy().movie().title()));
+        columns.add(Columns.text("Copy", 160, item -> item.copy().format().dbValue() + "  \u00b7  #"
+                + item.copy().id() + " " + item.copy().branch().name()));
+        columns.add(Columns.text("Price", 70, item -> Ui.money(item.price())));
+        columns.add(Columns.text("Due", 100, item -> String.valueOf(item.dueDate())));
+        columns.add(Columns.node("Status", 160, item -> Ui.itemStatusPill(item, today)));
         itemsTable.getColumns().setAll(columns);
         itemsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        itemsTable.setRowFactory(tv -> new TableRow<>() {
+        itemsTable.setRowFactory(table -> new TableRow<>() {
             @Override
             protected void updateItem(RentalItem item, boolean empty) {
                 super.updateItem(item, empty);
