@@ -4,14 +4,11 @@ import cz.vsb.fei.jat.domain.Actor;
 import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieDetail;
-import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.ActorMapper;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.GenreMapper;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.MovieMapper;
-import cz.vsb.fei.jat.repository.ActorRepository;
-import cz.vsb.fei.jat.repository.GenreRepository;
 import cz.vsb.fei.jat.repository.MovieRepository;
-import cz.vsb.fei.jat.repository.TransactionManager;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -44,21 +41,21 @@ public class MovieSqlRepository implements MovieRepository {
                     + "ORDER BY a.actor_id, g.genre_id";
 
     private final Jdbc jdbc;
-    private final TransactionManager transactions;
-    private final ActorRepository actorRepository;
-    private final GenreRepository genreRepository;
+    private final IdentityMap identityMap;
 
-    public MovieSqlRepository(Jdbc jdbc, TransactionManager transactions) {
+    public MovieSqlRepository(Jdbc jdbc, IdentityMap identityMap) {
         this.jdbc = jdbc;
-        this.transactions = transactions;
-        this.actorRepository = new ActorSqlRepository(jdbc);
-        this.genreRepository = new GenreSqlRepository(jdbc);
+        this.identityMap = identityMap;
     }
 
     @Override
     public Optional<Movie> findById(int id) {
+        Movie known = identityMap.get(Movie.class, id);
+        if (known != null) {
+            return Optional.of(known);
+        }
         return jdbc.query(SELECT + " WHERE m.movie_id = ?", new Object[]{id},
-                        rs -> MovieMapper.map(rs, "m_"))
+                        rs -> MovieMapper.map(rs, "m_", identityMap))
                 .stream()
                 .findFirst();
     }
@@ -66,7 +63,7 @@ public class MovieSqlRepository implements MovieRepository {
     @Override
     public List<Movie> findAll() {
         return jdbc.query(SELECT + " ORDER BY m.movie_id", new Object[0],
-                rs -> MovieMapper.map(rs, "m_"));
+                rs -> MovieMapper.map(rs, "m_", identityMap));
     }
 
     @Override
@@ -74,7 +71,7 @@ public class MovieSqlRepository implements MovieRepository {
         int id = jdbc.insertReturningKey(
                 "INSERT INTO dbo.Movie (title, release_year, duration_minutes) VALUES (?, ?, ?)",
                 new Object[]{movie.title(), movie.releaseYear(), movie.durationMinutes()});
-        return movie.withId(id);
+        return identityMap.register(Movie.class, id, movie.withId(id));
     }
 
     @Override
@@ -84,13 +81,13 @@ public class MovieSqlRepository implements MovieRepository {
         Movie[] movie = new Movie[1];
         jdbc.query(DETAIL_SELECT, new Object[]{id}, rs -> {
             if (movie[0] == null) {
-                movie[0] = MovieMapper.map(rs, "m_");
+                movie[0] = MovieMapper.map(rs, "m_", identityMap);
             }
-            Actor actor = ActorMapper.map(rs, "a_");
+            Actor actor = ActorMapper.map(rs, "a_", identityMap);
             if (actor != null) {
                 actors.putIfAbsent(actor.id(), actor);
             }
-            Genre genre = GenreMapper.map(rs, "g_");
+            Genre genre = GenreMapper.map(rs, "g_", identityMap);
             if (genre != null) {
                 genres.putIfAbsent(genre.id(), genre);
             }
@@ -103,31 +100,21 @@ public class MovieSqlRepository implements MovieRepository {
                 movie[0], new ArrayList<>(actors.values()), new ArrayList<>(genres.values())));
     }
 
+    /**
+     * Adds exactly one movie-actor link row.
+     */
     @Override
-    public MovieDetail insert(Movie movie, List<Integer> actorIds, List<Integer> genreIds) {
-        return transactions.inTransaction(() -> {
-            Movie saved = insert(movie);
-            for (Integer actorId : actorIds) {
-                jdbc.update("INSERT INTO dbo.MovieActor (movie_id, actor_id) VALUES (?, ?)",
-                        new Object[]{saved.id(), actorId});
-            }
-            for (Integer genreId : genreIds) {
-                jdbc.update("INSERT INTO dbo.MovieGenre (movie_id, genre_id) VALUES (?, ?)",
-                        new Object[]{saved.id(), genreId});
-            }
-            List<Actor> actors = new ArrayList<>();
-            for (Integer actorId : actorIds) {
-                actors.add(actorRepository.findById(actorId)
-                        .orElseThrow(() -> new NotFoundException(
-                                "Actor " + actorId + " does not exist")));
-            }
-            List<Genre> genres = new ArrayList<>();
-            for (Integer genreId : genreIds) {
-                genres.add(genreRepository.findById(genreId)
-                        .orElseThrow(() -> new NotFoundException(
-                                "Genre " + genreId + " does not exist")));
-            }
-            return new MovieDetail(saved, actors, genres);
-        });
+    public void addActor(int movieId, int actorId) {
+        jdbc.update("INSERT INTO dbo.MovieActor (movie_id, actor_id) VALUES (?, ?)",
+                new Object[]{movieId, actorId});
+    }
+
+    /**
+     * Adds exactly one movie-genre link row.
+     */
+    @Override
+    public void addGenre(int movieId, int genreId) {
+        jdbc.update("INSERT INTO dbo.MovieGenre (movie_id, genre_id) VALUES (?, ?)",
+                new Object[]{movieId, genreId});
     }
 }

@@ -1,5 +1,6 @@
 package cz.vsb.fei.jat.service;
 
+import cz.vsb.fei.jat.domain.AccessDeniedException;
 import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.CopyCondition;
 import cz.vsb.fei.jat.domain.Customer;
@@ -10,11 +11,9 @@ import cz.vsb.fei.jat.domain.PriceList;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
-import cz.vsb.fei.jat.repository.CustomerRepository;
-import cz.vsb.fei.jat.repository.EmployeeRepository;
-import cz.vsb.fei.jat.repository.MovieCopyRepository;
-import cz.vsb.fei.jat.repository.RentalRepository;
-import cz.vsb.fei.jat.repository.TransactionManager;
+import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.repository.UnitOfWork;
+import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -26,62 +25,84 @@ public class RentalService {
 
     private static final int RENTAL_DAYS = 7;
 
-    private final RentalRepository rentals;
-    private final CustomerRepository customers;
-    private final EmployeeRepository employees;
-    private final MovieCopyRepository copies;
-    private final TransactionManager transactions;
+    private final UnitOfWorkFactory factory;
     private final Clock clock;
 
-    public RentalService(RentalRepository rentals, CustomerRepository customers,
-                         EmployeeRepository employees, MovieCopyRepository copies,
-                         TransactionManager transactions) {
-        this(rentals, customers, employees, copies, transactions, Clock.systemDefaultZone());
+    public RentalService(UnitOfWorkFactory factory) {
+        this(factory, Clock.systemDefaultZone());
     }
 
-    public RentalService(RentalRepository rentals, CustomerRepository customers,
-                         EmployeeRepository employees, MovieCopyRepository copies,
-                         TransactionManager transactions, Clock clock) {
-        this.rentals = rentals;
-        this.customers = customers;
-        this.employees = employees;
-        this.copies = copies;
-        this.transactions = transactions;
+    public RentalService(UnitOfWorkFactory factory, Clock clock) {
+        this.factory = factory;
         this.clock = clock;
     }
 
     public List<Employee> listEmployees() {
-        return employees.findAll();
-    }
-
-    public List<Rental> listActiveRentals() {
-        return rentals.findActive();
-    }
-
-    public Rental getRental(int rentalId) {
-        return rentals.findById(rentalId)
-                .orElseThrow(() -> new NotFoundException(
-                        "Rental " + rentalId + " does not exist"));
-    }
-
-    public List<Rental> rentalHistory(int customerId) {
-        if (customers.findById(customerId).isEmpty()) {
-            throw new NotFoundException("Customer " + customerId + " does not exist");
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Employee> employees = unit.employees().findAll();
+            unit.commit();
+            return employees;
         }
-        return rentals.findByCustomer(customerId);
+    }
+
+    public List<Rental> listActiveRentals(User actor) {
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Rental> rentals;
+            if (actor == null) {
+                throw new AccessDeniedException("Sign in to see rentals");
+            }
+            if (actor.isAdmin()) {
+                rentals = unit.rentals().findActive();
+            } else {
+                if (actor.customerId() == null) {
+                    throw new AccessDeniedException(
+                            "This account is not linked to a customer");
+                }
+                rentals = unit.rentals().findActiveByCustomer(actor.customerId());
+            }
+            unit.commit();
+            return rentals;
+        }
+    }
+
+    public Rental getRental(User actor, int rentalId) {
+        try (UnitOfWork unit = factory.createUnit()) {
+            Rental rental = unit.rentals().findById(rentalId)
+                    .orElseThrow(() -> new NotFoundException(
+                            "Rental " + rentalId + " does not exist"));
+            Authorization.requireSelfOrAdmin(actor, rental.customer().id(),
+                    "You can only view your own rentals");
+            unit.commit();
+            return rental;
+        }
+    }
+
+    public List<Rental> rentalHistory(User actor, int customerId) {
+        Authorization.requireSelfOrAdmin(actor, customerId,
+                "You can only view your own rental history");
+        try (UnitOfWork unit = factory.createUnit()) {
+            if (unit.customers().findById(customerId).isEmpty()) {
+                throw new NotFoundException("Customer " + customerId + " does not exist");
+            }
+            List<Rental> rentals = unit.rentals().findByCustomer(customerId);
+            unit.commit();
+            return rentals;
+        }
     }
 
     /**
-     * Creates an active rental with one item per copy. All checks and the
-     * insert run in one transaction so concurrent rentals cannot slip through
-     * on the SQL backend.
+     * Creates an active rental: validation reads, the header row insert and
+     * the individual item inserts all share one unit of work, so on the SQL
+     * backend the whole use case is one atomic transaction.
      */
-    public Rental rent(int customerId, int employeeId, List<Integer> copyIds) {
-        return transactions.inTransaction(() -> {
-            Customer customer = customers.findById(customerId)
+    public Rental rent(User actor, int customerId, int employeeId, List<Integer> copyIds) {
+        Authorization.requireSelfOrAdmin(actor, customerId,
+                "You can only rent copies for yourself");
+        try (UnitOfWork unit = factory.createUnit()) {
+            Customer customer = unit.customers().findById(customerId)
                     .orElseThrow(() -> new NotFoundException(
                             "Customer " + customerId + " does not exist"));
-            Employee employee = employees.findById(employeeId)
+            Employee employee = unit.employees().findById(employeeId)
                     .orElseThrow(() -> new NotFoundException(
                             "Employee " + employeeId + " does not exist"));
             if (copyIds == null || copyIds.isEmpty()) {
@@ -93,61 +114,70 @@ public class RentalService {
             LocalDate today = LocalDate.now(clock);
             List<RentalItem> items = new ArrayList<>();
             for (Integer copyId : copyIds) {
-                MovieCopy copy = copies.findById(copyId)
+                MovieCopy copy = unit.copies().findById(copyId)
                         .orElseThrow(() -> new NotFoundException(
                                 "Copy " + copyId + " does not exist"));
                 if (copy.condition() != CopyCondition.GOOD) {
                     throw new BusinessRuleException("Copy " + copyId + " is "
                             + copy.condition().dbValue() + " and cannot be rented");
                 }
-                if (!copies.isAvailable(copyId)) {
+                if (!unit.copies().isAvailable(copyId)) {
                     throw new BusinessRuleException("Copy " + copyId + " is already rented");
                 }
                 items.add(new RentalItem(0, copy, today.plusDays(RENTAL_DAYS), null,
                         PriceList.priceFor(copy.format())));
             }
-            Rental rental = new Rental(0, customer, employee, employee.branch(), today,
-                    RentalStatus.ACTIVE, items);
-            return rentals.insert(rental);
-        });
+            Rental header = new Rental(0, customer, employee, employee.branch(), today,
+                    RentalStatus.ACTIVE, List.of());
+            Rental savedHeader = unit.rentals().insert(header);
+            List<RentalItem> savedItems = new ArrayList<>();
+            for (RentalItem item : items) {
+                savedItems.add(unit.rentalItems().insert(savedHeader.id(), item));
+            }
+            Rental saved = new Rental(savedHeader.id(), customer, employee,
+                    employee.branch(), today, RentalStatus.ACTIVE, savedItems);
+            unit.commit();
+            return saved;
+        }
     }
 
     /**
      * Marks one item as returned. The rental is completed once every item of
      * the rental has a return date.
      */
-    public RentalItem returnItem(int rentalItemId) {
-        Rental rental = null;
-        RentalItem target = null;
-        for (Rental candidate : rentals.findAll()) {
-            for (RentalItem item : candidate.items()) {
-                if (item.id() == rentalItemId) {
-                    rental = candidate;
-                    target = item;
+    public RentalItem returnItem(User actor, int rentalItemId) {
+        try (UnitOfWork unit = factory.createUnit()) {
+            Rental rental = null;
+            RentalItem target = null;
+            for (Rental candidate : unit.rentals().findAll()) {
+                for (RentalItem item : candidate.items()) {
+                    if (item.id() == rentalItemId) {
+                        rental = candidate;
+                        target = item;
+                    }
                 }
             }
-        }
-        if (target == null) {
-            throw new NotFoundException("Rental item " + rentalItemId + " does not exist");
-        }
-        if (target.isReturned()) {
-            throw new BusinessRuleException("Rental item " + rentalItemId + " is already returned");
-        }
-        if (rental.status() != RentalStatus.ACTIVE) {
-            throw new BusinessRuleException("Only items of active rentals can be returned");
-        }
-        RentalItem returnedItem = target;
-        Rental activeRental = rental;
-        return transactions.inTransaction(() -> {
+            if (target == null) {
+                throw new NotFoundException("Rental item " + rentalItemId + " does not exist");
+            }
+            Authorization.requireSelfOrAdmin(actor, rental.customer().id(),
+                    "You can only return items of your own rentals");
+            if (target.isReturned()) {
+                throw new BusinessRuleException("Rental item " + rentalItemId + " is already returned");
+            }
+            if (rental.status() != RentalStatus.ACTIVE) {
+                throw new BusinessRuleException("Only items of active rentals can be returned");
+            }
             LocalDate returnDate = LocalDate.now(clock);
-            rentals.markItemReturned(rentalItemId, returnDate);
-            boolean allReturned = activeRental.items().stream()
+            unit.rentals().markItemReturned(rentalItemId, returnDate);
+            boolean allReturned = rental.items().stream()
                     .allMatch(item -> item.id() == rentalItemId || item.isReturned());
             if (allReturned) {
-                rentals.updateStatus(activeRental.id(), RentalStatus.COMPLETED);
+                unit.rentals().updateStatus(rental.id(), RentalStatus.COMPLETED);
             }
-            return returnedItem.withReturnDate(returnDate);
-        });
+            unit.commit();
+            return target.withReturnDate(returnDate);
+        }
     }
 
     /**
@@ -155,14 +185,19 @@ public class RentalService {
      * rentable again, and the rental is marked Cancelled. Already returned rows
      * (if any) stay for history.
      */
-    public void cancelRental(int rentalId) {
-        Rental rental = getRental(rentalId);
-        if (rental.status() != RentalStatus.ACTIVE) {
-            throw new BusinessRuleException("Only an active rental can be cancelled");
+    public void cancelRental(User actor, int rentalId) {
+        try (UnitOfWork unit = factory.createUnit()) {
+            Rental rental = unit.rentals().findById(rentalId)
+                    .orElseThrow(() -> new NotFoundException(
+                            "Rental " + rentalId + " does not exist"));
+            Authorization.requireSelfOrAdmin(actor, rental.customer().id(),
+                    "You can only cancel your own rentals");
+            if (rental.status() != RentalStatus.ACTIVE) {
+                throw new BusinessRuleException("Only an active rental can be cancelled");
+            }
+            unit.rentals().deleteOpenItems(rentalId);
+            unit.rentals().updateStatus(rentalId, RentalStatus.CANCELLED);
+            unit.commit();
         }
-        transactions.inTransaction(() -> {
-            rentals.deleteOpenItems(rentalId);
-            rentals.updateStatus(rentalId, RentalStatus.CANCELLED);
-        });
     }
 }

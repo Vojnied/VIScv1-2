@@ -15,7 +15,9 @@ public final class AppConfig {
 
     public enum Storage {
         SQL,
-        CSV
+        CSV,
+        /** Alias of CSV, the name used in the task description ("TextConn"). */
+        TEXT
     }
 
     private final Storage storage;
@@ -56,7 +58,7 @@ public final class AppConfig {
         try {
             storage = Storage.valueOf(storageValue.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("storage must be 'sql' or 'csv', got: " + storageValue);
+            throw new IllegalStateException("storage must be 'sql', 'csv' or 'text', got: " + storageValue);
         }
 
         String password = System.getenv("DB_PASSWORD");

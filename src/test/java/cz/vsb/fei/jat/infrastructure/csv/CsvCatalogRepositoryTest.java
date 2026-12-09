@@ -4,9 +4,9 @@ import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
-import cz.vsb.fei.jat.repository.RepositoryFactory;
+import cz.vsb.fei.jat.repository.UnitOfWork;
+import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CsvCatalogRepositoryTest {
@@ -24,60 +25,70 @@ class CsvCatalogRepositoryTest {
     @TempDir
     Path tempDir;
 
-    private RepositoryFactory factory;
+    private UnitOfWorkFactory factory;
 
     @BeforeEach
     void setUp() throws IOException {
         factory = CsvFixture.create(tempDir);
     }
 
-    @AfterEach
-    void tearDown() {
-        factory.close();
-    }
-
     @Test
     void readsAllMovies() {
-        List<Movie> movies = factory.movies().findAll();
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Movie> movies = unit.movies().findAll();
 
-        assertEquals(5, movies.size());
-        assertEquals(new Movie(1, "The Matrix", 1999, 136), movies.get(0));
+            assertEquals(5, movies.size());
+            assertEquals(new Movie(1, "The Matrix", 1999, 136), movies.get(0));
+            unit.commit();
+        }
     }
 
     @Test
     void movieDetailContainsCastAndGenres() {
-        MovieDetail detail = factory.movies().findDetail(1).orElseThrow();
+        try (UnitOfWork unit = factory.createUnit()) {
+            MovieDetail detail = unit.movies().findDetail(1).orElseThrow();
 
-        assertEquals(2, detail.actors().size());
-        assertEquals(2, detail.genres().size());
-        assertEquals("Keanu", detail.actors().get(0).firstName());
-        assertEquals("Action", detail.genres().get(0).name());
+            assertEquals(2, detail.actors().size());
+            assertEquals(2, detail.genres().size());
+            assertEquals("Keanu", detail.actors().get(0).firstName());
+            assertEquals("Action", detail.genres().get(0).name());
+            unit.commit();
+        }
     }
 
     @Test
     void findsCopiesAndAvailability() {
-        assertEquals(3, factory.copies().findByMovie(1).size());
-        assertEquals(1, factory.copies().findAvailableByMovie(1).size());
-        assertEquals(2, factory.copies().findAvailableByMovie(1).get(0).id());
+        try (UnitOfWork unit = factory.createUnit()) {
+            assertEquals(3, unit.copies().findByMovie(1).size());
+            assertEquals(1, unit.copies().findAvailableByMovie(1).size());
+            assertEquals(2, unit.copies().findAvailableByMovie(1).get(0).id());
 
-        assertFalse(factory.copies().isAvailable(1));
-        assertTrue(factory.copies().isAvailable(2));
-        assertFalse(factory.copies().isAvailable(3));
-        assertTrue(factory.copies().isAvailable(4));
-        assertFalse(factory.copies().isAvailable(6));
+            assertFalse(unit.copies().isAvailable(1));
+            assertTrue(unit.copies().isAvailable(2));
+            assertFalse(unit.copies().isAvailable(3));
+            assertTrue(unit.copies().isAvailable(4));
+            assertFalse(unit.copies().isAvailable(6));
+            unit.commit();
+        }
     }
 
     @Test
     void insertsMovieWithCastAndGenres() {
-        MovieDetail detail = factory.movies().insert(
-                new Movie(0, "Test Movie", 2020, 100),
-                List.of(1, 2), List.of(2, 6));
+        MovieDetail reloaded;
+        try (UnitOfWork unit = factory.createUnit()) {
+            Movie saved = unit.movies().insert(new Movie(0, "Test Movie", 2020, 100));
+            for (int actorId : List.of(1, 2)) {
+                unit.movies().addActor(saved.id(), actorId);
+            }
+            for (int genreId : List.of(2, 6)) {
+                unit.movies().addGenre(saved.id(), genreId);
+            }
+            unit.commit();
+        }
+        try (UnitOfWork unit = factory.createUnit()) {
+            reloaded = unit.movies().findDetail(6).orElseThrow();
+        }
 
-        assertEquals(6, detail.movie().id());
-        assertEquals(2, detail.actors().size());
-        assertEquals(2, detail.genres().size());
-
-        MovieDetail reloaded = factory.movies().findDetail(6).orElseThrow();
         assertEquals("Test Movie", reloaded.movie().title());
         assertEquals(2, reloaded.actors().size());
         assertEquals(2, reloaded.genres().size());
@@ -85,28 +96,37 @@ class CsvCatalogRepositoryTest {
 
     @Test
     void insertsCustomerWithNextId() {
-        Customer saved = factory.customers().insert(
-                new Customer(0, "New", "Customer", "+420123456789"));
+        Customer saved;
+        try (UnitOfWork unit = factory.createUnit()) {
+            saved = unit.customers().insert(new Customer(0, "New", "Customer", "+420123456789"));
+            unit.commit();
+        }
 
         assertEquals(5, saved.id());
-        assertEquals(saved, factory.customers().findById(5).orElseThrow());
-        assertEquals(5, factory.customers().findAll().size());
+        try (UnitOfWork unit = factory.createUnit()) {
+            assertEquals(saved, unit.customers().findById(5).orElseThrow());
+            assertEquals(5, unit.customers().findAll().size());
+        }
     }
 
     @Test
     void roundTripsValueWithSemicolon() {
-        Customer saved = factory.customers().insert(
-                new Customer(0, "Odd", "Value", "a;b\"c"));
+        try (UnitOfWork unit = factory.createUnit()) {
+            Customer saved = unit.customers().insert(new Customer(0, "Odd", "Value", "a;b\"c"));
+            unit.commit();
 
-        assertEquals("a;b\"c", factory.customers().findById(saved.id()).orElseThrow().phone());
+            assertEquals("a;b\"c", unit.customers().findById(saved.id()).orElseThrow().phone());
+        }
     }
 
     @Test
     void missingFileFailsWithDataAccessException() throws IOException {
         java.nio.file.Files.delete(tempDir.resolve("Movie.csv"));
 
-        org.junit.jupiter.api.Assertions.assertThrows(
-                cz.vsb.fei.jat.domain.DataAccessException.class,
-                () -> factory.movies().findAll());
+        assertThrows(cz.vsb.fei.jat.domain.DataAccessException.class, () -> {
+            try (UnitOfWork unit = factory.createUnit()) {
+                unit.movies().findAll();
+            }
+        });
     }
 }

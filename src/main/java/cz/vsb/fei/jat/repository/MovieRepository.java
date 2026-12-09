@@ -12,13 +12,20 @@ public interface MovieRepository {
 
     List<Movie> findAll();
 
+    /**
+     * Inserts exactly one movie row.
+     */
     Movie insert(Movie movie);
 
     Optional<MovieDetail> findDetail(int id);
 
     /**
-     * Inserts the movie and its cast/genre junction rows, then returns the
-     * linked read model for the new movie.
+     * Adds exactly one movie-actor link row.
      */
-    MovieDetail insert(Movie movie, List<Integer> actorIds, List<Integer> genreIds);
+    void addActor(int movieId, int actorId);
+
+    /**
+     * Adds exactly one movie-genre link row.
+     */
+    void addGenre(int movieId, int genreId);
 }

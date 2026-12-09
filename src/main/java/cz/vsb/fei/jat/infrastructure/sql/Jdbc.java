@@ -12,15 +12,28 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Minimal JdbcTemplate-style helper. Lives in infrastructure.sql on purpose:
+ * Minimal JdbcTemplate-style helper. One instance is bound to the one
+ * connection shared by all repositories of a unit of work; the unit controls
+ * the transaction and closes the connection, so this class never opens or
+ * closes connections on its own. Lives in infrastructure.sql on purpose:
  * java.sql must not leak into the other packages.
  */
 public class Jdbc {
 
-    private final SqlConnectionProvider provider;
+    private final Connection connection;
+    private long queryCount;
 
-    public Jdbc(SqlConnectionProvider provider) {
-        this.provider = provider;
+    public Jdbc(Connection connection) {
+        this.connection = connection;
+    }
+
+    /**
+     * Number of SELECT statements executed by this unit's Jdbc, used by tests
+     * to prove that a cached findById does not query again. Writes are not
+     * counted.
+     */
+    long queryCount() {
+        return queryCount;
     }
 
     @FunctionalInterface
@@ -29,8 +42,7 @@ public class Jdbc {
     }
 
     public <T> List<T> query(String sql, Object[] params, RowMapper<T> mapper) {
-        Connection connection = provider.get();
-        boolean owned = !provider.hasTransactionConnection();
+        queryCount++;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             bind(ps, params);
             try (ResultSet rs = ps.executeQuery()) {
@@ -42,31 +54,19 @@ public class Jdbc {
             }
         } catch (SQLException e) {
             throw translate(e);
-        } finally {
-            if (owned) {
-                closeQuietly(connection);
-            }
         }
     }
 
     public int update(String sql, Object[] params) {
-        Connection connection = provider.get();
-        boolean owned = !provider.hasTransactionConnection();
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             bind(ps, params);
             return ps.executeUpdate();
         } catch (SQLException e) {
             throw translate(e);
-        } finally {
-            if (owned) {
-                closeQuietly(connection);
-            }
         }
     }
 
     public int insertReturningKey(String sql, Object[] params) {
-        Connection connection = provider.get();
-        boolean owned = !provider.hasTransactionConnection();
         try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, params);
             ps.executeUpdate();
@@ -78,10 +78,6 @@ public class Jdbc {
             throw new DataAccessException("Insert did not return a generated id");
         } catch (SQLException e) {
             throw translate(e);
-        } finally {
-            if (owned) {
-                closeQuietly(connection);
-            }
         }
     }
 
@@ -103,13 +99,5 @@ public class Jdbc {
                     "Duplicate value violates a unique constraint: " + e.getMessage(), e);
         }
         return new DataAccessException("Database operation failed: " + e.getMessage(), e);
-    }
-
-    private static void closeQuietly(Connection connection) {
-        try {
-            connection.close();
-        } catch (SQLException ignored) {
-            // nothing useful to do
-        }
     }
 }

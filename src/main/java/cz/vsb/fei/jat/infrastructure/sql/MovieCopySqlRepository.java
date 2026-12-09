@@ -1,6 +1,7 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.domain.MovieCopy;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.CopyMapper;
 import cz.vsb.fei.jat.repository.MovieCopyRepository;
 
@@ -26,15 +27,21 @@ public class MovieCopySqlRepository implements MovieCopyRepository {
                     + "WHERE ri.copy_id = mc.copy_id AND ri.return_date IS NULL)";
 
     private final Jdbc jdbc;
+    private final IdentityMap identityMap;
 
-    public MovieCopySqlRepository(Jdbc jdbc) {
+    public MovieCopySqlRepository(Jdbc jdbc, IdentityMap identityMap) {
         this.jdbc = jdbc;
+        this.identityMap = identityMap;
     }
 
     @Override
     public Optional<MovieCopy> findById(int id) {
+        MovieCopy known = identityMap.get(MovieCopy.class, id);
+        if (known != null) {
+            return Optional.of(known);
+        }
         return jdbc.query(SELECT + " WHERE mc.copy_id = ?", new Object[]{id},
-                        rs -> CopyMapper.map(rs, "mc_"))
+                        rs -> CopyMapper.map(rs, "mc_", identityMap))
                 .stream()
                 .findFirst();
     }
@@ -42,7 +49,7 @@ public class MovieCopySqlRepository implements MovieCopyRepository {
     @Override
     public List<MovieCopy> findAll() {
         return jdbc.query(SELECT + " ORDER BY mc.copy_id", new Object[0],
-                rs -> CopyMapper.map(rs, "mc_"));
+                rs -> CopyMapper.map(rs, "mc_", identityMap));
     }
 
     @Override
@@ -52,20 +59,20 @@ public class MovieCopySqlRepository implements MovieCopyRepository {
                         + "VALUES (?, ?, ?, ?)",
                 new Object[]{copy.movie().id(), copy.branch().id(),
                         copy.format().dbValue(), copy.condition().dbValue()});
-        return copy.withId(id);
+        return identityMap.register(MovieCopy.class, id, copy.withId(id));
     }
 
     @Override
     public List<MovieCopy> findByMovie(int movieId) {
         return jdbc.query(SELECT + " WHERE mc.movie_id = ? ORDER BY mc.copy_id",
-                new Object[]{movieId}, rs -> CopyMapper.map(rs, "mc_"));
+                new Object[]{movieId}, rs -> CopyMapper.map(rs, "mc_", identityMap));
     }
 
     @Override
     public List<MovieCopy> findAvailableByMovie(int movieId) {
         return jdbc.query(SELECT + " WHERE mc.movie_id = ? AND mc.copy_condition = N'Good' AND "
                         + NO_OPEN_ITEM + " ORDER BY mc.copy_id",
-                new Object[]{movieId}, rs -> CopyMapper.map(rs, "mc_"));
+                new Object[]{movieId}, rs -> CopyMapper.map(rs, "mc_", identityMap));
     }
 
     @Override

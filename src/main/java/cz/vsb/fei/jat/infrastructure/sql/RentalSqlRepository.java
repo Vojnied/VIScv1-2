@@ -3,10 +3,10 @@ package cz.vsb.fei.jat.infrastructure.sql;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.RentalItemMapper;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.RentalMapper;
 import cz.vsb.fei.jat.repository.RentalRepository;
-import cz.vsb.fei.jat.repository.TransactionManager;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -45,15 +45,19 @@ public class RentalSqlRepository implements RentalRepository {
                     + "LEFT JOIN dbo.RentalBranch cb ON cb.branch_id = mc.branch_id";
 
     private final Jdbc jdbc;
-    private final TransactionManager transactions;
+    private final IdentityMap identityMap;
 
-    public RentalSqlRepository(Jdbc jdbc, TransactionManager transactions) {
+    public RentalSqlRepository(Jdbc jdbc, IdentityMap identityMap) {
         this.jdbc = jdbc;
-        this.transactions = transactions;
+        this.identityMap = identityMap;
     }
 
     @Override
     public Optional<Rental> findById(int id) {
+        Rental known = identityMap.get(Rental.class, id);
+        if (known != null) {
+            return Optional.of(known);
+        }
         return load("r.rental_id = ?", new Object[]{id}).stream().findFirst();
     }
 
@@ -62,28 +66,21 @@ public class RentalSqlRepository implements RentalRepository {
         return load("", new Object[0]);
     }
 
+    /**
+     * Inserts exactly one rental header row and returns it with its id; the
+     * items are NOT inserted here (they belong to RentalItemRepository).
+     * Deliberately NOT registered in the identity map: this header has no
+     * items yet, so caching it would poison later aggregate reads.
+     */
     @Override
     public Rental insert(Rental rental) {
-        return transactions.inTransaction(() -> {
-            int rentalId = jdbc.insertReturningKey(
-                    "INSERT INTO dbo.Rental (customer_id, employee_id, branch_id, rental_date, status) "
-                            + "VALUES (?, ?, ?, ?, ?)",
-                    new Object[]{rental.customer().id(), rental.employee().id(),
-                            rental.branch().id(), rental.rentalDate(),
-                            rental.status().dbValue()});
-            List<RentalItem> savedItems = new ArrayList<>();
-            for (RentalItem item : rental.items()) {
-                int itemId = jdbc.insertReturningKey(
-                        "INSERT INTO dbo.RentalItem "
-                                + "(rental_id, copy_id, due_date, return_date, price) "
-                                + "VALUES (?, ?, ?, ?, ?)",
-                        new Object[]{rentalId, item.copy().id(), item.dueDate(),
-                                item.returnDate(), item.price()});
-                savedItems.add(item.withId(itemId));
-            }
-            return new Rental(rentalId, rental.customer(), rental.employee(),
-                    rental.branch(), rental.rentalDate(), rental.status(), savedItems);
-        });
+        int rentalId = jdbc.insertReturningKey(
+                "INSERT INTO dbo.Rental (customer_id, employee_id, branch_id, rental_date, status) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                new Object[]{rental.customer().id(), rental.employee().id(),
+                        rental.branch().id(), rental.rentalDate(),
+                        rental.status().dbValue()});
+        return rental.withId(rentalId);
     }
 
     @Override
@@ -97,21 +94,31 @@ public class RentalSqlRepository implements RentalRepository {
     }
 
     @Override
+    public List<Rental> findActiveByCustomer(int customerId) {
+        return load("r.status = N'Active' AND r.customer_id = ?", new Object[]{customerId});
+    }
+
+    @Override
     public void markItemReturned(int rentalItemId, LocalDate returnDate) {
         jdbc.update("UPDATE dbo.RentalItem SET return_date = ? WHERE rental_item_id = ?",
                 new Object[]{returnDate, rentalItemId});
+        identityMap.remove(RentalItem.class, rentalItemId);
+        identityMap.removeAll(Rental.class);
     }
 
     @Override
     public void updateStatus(int rentalId, RentalStatus status) {
         jdbc.update("UPDATE dbo.Rental SET status = ? WHERE rental_id = ?",
                 new Object[]{status.dbValue(), rentalId});
+        identityMap.remove(Rental.class, rentalId);
     }
 
     @Override
     public void deleteOpenItems(int rentalId) {
         jdbc.update("DELETE FROM dbo.RentalItem WHERE rental_id = ? AND return_date IS NULL",
                 new Object[]{rentalId});
+        identityMap.removeAll(RentalItem.class);
+        identityMap.remove(Rental.class, rentalId);
     }
 
     private List<Rental> load(String where, Object[] params) {
@@ -122,10 +129,10 @@ public class RentalSqlRepository implements RentalRepository {
             int rentalId = rs.getInt("r_id");
             RentalMapper.RentalBuilder builder = builders.get(rentalId);
             if (builder == null) {
-                builder = RentalMapper.builder(rs);
+                builder = RentalMapper.builder(rs, identityMap);
                 builders.put(rentalId, builder);
             }
-            RentalItem item = RentalItemMapper.map(rs, "ri_");
+            RentalItem item = RentalItemMapper.map(rs, "ri_", identityMap);
             if (item != null) {
                 builder.addItem(item);
             }
@@ -133,7 +140,9 @@ public class RentalSqlRepository implements RentalRepository {
         });
         List<Rental> result = new ArrayList<>();
         for (RentalMapper.RentalBuilder builder : builders.values()) {
-            result.add(builder.build());
+            Rental built = builder.build();
+            Rental known = identityMap.get(Rental.class, built.id());
+            result.add(known != null ? known : identityMap.register(Rental.class, built.id(), built));
         }
         return result;
     }

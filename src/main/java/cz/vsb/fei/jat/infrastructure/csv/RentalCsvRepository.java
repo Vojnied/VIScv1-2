@@ -8,10 +8,7 @@ import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
-import cz.vsb.fei.jat.repository.CustomerRepository;
-import cz.vsb.fei.jat.repository.EmployeeRepository;
-import cz.vsb.fei.jat.repository.MovieCopyRepository;
-import cz.vsb.fei.jat.repository.RentalBranchRepository;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.RentalRepository;
 
 import java.time.LocalDate;
@@ -28,40 +25,36 @@ public class RentalCsvRepository implements RentalRepository {
     private static final String TABLE = "Rental";
     private static final String ITEM = "RentalItem";
 
-    private final CsvLoader loader;
-    private final CustomerRepository customers;
-    private final EmployeeRepository employees;
-    private final RentalBranchRepository branches;
-    private final MovieCopyRepository copies;
+    private final TextUnitOfWork unit;
+    private final IdentityMap identityMap;
 
-    public RentalCsvRepository(CsvLoader loader, CustomerRepository customers,
-                               EmployeeRepository employees, RentalBranchRepository branches,
-                               MovieCopyRepository copies) {
-        this.loader = loader;
-        this.customers = customers;
-        this.employees = employees;
-        this.branches = branches;
-        this.copies = copies;
+    public RentalCsvRepository(TextUnitOfWork unit, IdentityMap identityMap) {
+        this.unit = unit;
+        this.identityMap = identityMap;
     }
 
     @Override
     public Optional<Rental> findById(int id) {
+        Rental known = identityMap.get(Rental.class, id);
+        if (known != null) {
+            return Optional.of(known);
+        }
         return findAll().stream().filter(rental -> rental.id() == id).findFirst();
     }
 
     @Override
     public List<Rental> findAll() {
         Map<Integer, MovieCopy> copiesById = new HashMap<>();
-        for (MovieCopy copy : copies.findAll()) {
+        for (MovieCopy copy : unit.copies().findAll()) {
             copiesById.put(copy.id(), copy);
         }
         Map<Integer, List<Map<String, String>>> itemsByRental = new HashMap<>();
-        for (Map<String, String> row : loader.rows(ITEM)) {
+        for (Map<String, String> row : unit.loader().rows(ITEM)) {
             itemsByRental.computeIfAbsent(CsvLoader.integer(row, "rental_id"),
                     key -> new ArrayList<>()).add(row);
         }
         List<Rental> rentals = new ArrayList<>();
-        for (Map<String, String> row : loader.rows(TABLE)) {
+        for (Map<String, String> row : unit.loader().rows(TABLE)) {
             int rentalId = CsvLoader.integer(row, "rental_id");
             rentals.add(mapRental(row, itemsByRental.getOrDefault(rentalId, List.of()), copiesById));
         }
@@ -69,10 +62,15 @@ public class RentalCsvRepository implements RentalRepository {
         return rentals;
     }
 
+    /**
+     * Inserts exactly one rental header row and returns it with its id; the
+     * items are NOT inserted here (they belong to RentalItemRepository).
+     * Deliberately NOT registered in the identity map: this header has no
+     * items yet, so caching it would poison later aggregate reads.
+     */
     @Override
     public Rental insert(Rental rental) {
-        CsvTable rentalTable = loader.table(TABLE);
-        int rentalId = rentalTable.nextId("rental_id");
+        int rentalId = unit.nextId(TABLE, "rental_id");
         Map<String, String> rentalRow = new LinkedHashMap<>();
         rentalRow.put("rental_id", String.valueOf(rentalId));
         rentalRow.put("customer_id", String.valueOf(rental.customer().id()));
@@ -80,25 +78,8 @@ public class RentalCsvRepository implements RentalRepository {
         rentalRow.put("branch_id", String.valueOf(rental.branch().id()));
         rentalRow.put("rental_date", rental.rentalDate().toString());
         rentalRow.put("status", rental.status().dbValue());
-        rentalTable.append(rentalRow);
-
-        CsvTable itemTable = loader.table(ITEM);
-        List<RentalItem> savedItems = new ArrayList<>();
-        for (RentalItem item : rental.items()) {
-            int itemId = itemTable.nextId("rental_item_id");
-            Map<String, String> itemRow = new LinkedHashMap<>();
-            itemRow.put("rental_item_id", String.valueOf(itemId));
-            itemRow.put("rental_id", String.valueOf(rentalId));
-            itemRow.put("copy_id", String.valueOf(item.copy().id()));
-            itemRow.put("due_date", item.dueDate().toString());
-            itemRow.put("return_date",
-                    item.returnDate() == null ? "" : item.returnDate().toString());
-            itemRow.put("price", item.price().toPlainString());
-            itemTable.append(itemRow);
-            savedItems.add(item.withId(itemId));
-        }
-        return new Rental(rentalId, rental.customer(), rental.employee(), rental.branch(),
-                rental.rentalDate(), rental.status(), savedItems);
+        unit.stage(TABLE, rentalRow);
+        return rental.withId(rentalId);
     }
 
     @Override
@@ -124,8 +105,19 @@ public class RentalCsvRepository implements RentalRepository {
     }
 
     @Override
+    public List<Rental> findActiveByCustomer(int customerId) {
+        List<Rental> result = new ArrayList<>();
+        for (Rental rental : findActive()) {
+            if (rental.customer().id() == customerId) {
+                result.add(rental);
+            }
+        }
+        return result;
+    }
+
+    @Override
     public void markItemReturned(int rentalItemId, LocalDate returnDate) {
-        List<Map<String, String>> rows = loader.rows(ITEM);
+        List<Map<String, String>> rows = unit.rowsForWrite(ITEM);
         boolean found = false;
         for (Map<String, String> row : rows) {
             if (CsvLoader.integer(row, "rental_item_id") == rentalItemId) {
@@ -136,12 +128,14 @@ public class RentalCsvRepository implements RentalRepository {
         if (!found) {
             throw new NotFoundException("Rental item " + rentalItemId + " does not exist");
         }
-        loader.table(ITEM).writeAll(rows);
+        unit.replace(ITEM, rows);
+        identityMap.remove(RentalItem.class, rentalItemId);
+        identityMap.removeAll(Rental.class);
     }
 
     @Override
     public void updateStatus(int rentalId, RentalStatus status) {
-        List<Map<String, String>> rows = loader.rows(TABLE);
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
         boolean found = false;
         for (Map<String, String> row : rows) {
             if (CsvLoader.integer(row, "rental_id") == rentalId) {
@@ -152,52 +146,64 @@ public class RentalCsvRepository implements RentalRepository {
         if (!found) {
             throw new NotFoundException("Rental " + rentalId + " does not exist");
         }
-        loader.table(TABLE).writeAll(rows);
+        unit.replace(TABLE, rows);
+        identityMap.remove(Rental.class, rentalId);
     }
 
     @Override
     public void deleteOpenItems(int rentalId) {
-        List<Map<String, String>> rows = loader.rows(ITEM);
+        List<Map<String, String>> rows = unit.rowsForWrite(ITEM);
         rows.removeIf(row -> CsvLoader.integer(row, "rental_id") == rentalId
                 && CsvLoader.date(row, "return_date") == null);
-        loader.table(ITEM).writeAll(rows);
+        unit.replace(ITEM, rows);
+        identityMap.removeAll(RentalItem.class);
+        identityMap.remove(Rental.class, rentalId);
     }
 
     private Rental mapRental(Map<String, String> row, List<Map<String, String>> itemRows,
                              Map<Integer, MovieCopy> copiesById) {
         int rentalId = CsvLoader.integer(row, "rental_id");
-        Customer customer = customers.findById(CsvLoader.integer(row, "customer_id"))
+        Rental known = identityMap.get(Rental.class, rentalId);
+        if (known != null) {
+            return known;
+        }
+        Customer customer = unit.customers().findById(CsvLoader.integer(row, "customer_id"))
                 .orElseThrow(() -> new NotFoundException("Customer does not exist"));
-        Employee employee = employees.findById(CsvLoader.integer(row, "employee_id"))
+        Employee employee = unit.employees().findById(CsvLoader.integer(row, "employee_id"))
                 .orElseThrow(() -> new NotFoundException("Employee does not exist"));
-        RentalBranch branch = branches.findById(CsvLoader.integer(row, "branch_id"))
+        RentalBranch branch = unit.branches().findById(CsvLoader.integer(row, "branch_id"))
                 .orElseThrow(() -> new NotFoundException("Rental branch does not exist"));
         List<RentalItem> items = new ArrayList<>();
         for (Map<String, String> itemRow : itemRows) {
             items.add(mapItem(itemRow, copiesById));
         }
         items.sort(Comparator.comparingInt(RentalItem::id));
-        return new Rental(
+        return identityMap.register(Rental.class, rentalId, new Rental(
                 rentalId,
                 customer,
                 employee,
                 branch,
                 CsvLoader.date(row, "rental_date"),
                 RentalStatus.fromDb(CsvLoader.required(row, "status")),
-                items);
+                items));
     }
 
     private RentalItem mapItem(Map<String, String> row, Map<Integer, MovieCopy> copiesById) {
+        int itemId = CsvLoader.integer(row, "rental_item_id");
+        RentalItem known = identityMap.get(RentalItem.class, itemId);
+        if (known != null) {
+            return known;
+        }
         int copyId = CsvLoader.integer(row, "copy_id");
         MovieCopy copy = copiesById.get(copyId);
         if (copy == null) {
             throw new NotFoundException("Movie copy " + copyId + " does not exist");
         }
-        return new RentalItem(
-                CsvLoader.integer(row, "rental_item_id"),
+        return identityMap.register(RentalItem.class, itemId, new RentalItem(
+                itemId,
                 copy,
                 CsvLoader.date(row, "due_date"),
                 CsvLoader.date(row, "return_date"),
-                CsvLoader.decimal(row, "price"));
+                CsvLoader.decimal(row, "price")));
     }
 }

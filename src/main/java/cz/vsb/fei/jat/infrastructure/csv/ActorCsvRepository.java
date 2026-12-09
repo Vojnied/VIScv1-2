@@ -1,6 +1,7 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
 import cz.vsb.fei.jat.domain.Actor;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.ActorRepository;
 
 import java.util.ArrayList;
@@ -13,15 +14,21 @@ public class ActorCsvRepository implements ActorRepository {
 
     private static final String TABLE = "Actor";
 
-    private final CsvLoader loader;
+    private final TextUnitOfWork unit;
+    private final IdentityMap identityMap;
 
-    public ActorCsvRepository(CsvLoader loader) {
-        this.loader = loader;
+    public ActorCsvRepository(TextUnitOfWork unit, IdentityMap identityMap) {
+        this.unit = unit;
+        this.identityMap = identityMap;
     }
 
     @Override
     public Optional<Actor> findById(int id) {
-        return loader.rows(TABLE).stream()
+        Actor known = identityMap.get(Actor.class, id);
+        if (known != null) {
+            return Optional.of(known);
+        }
+        return unit.loader().rows(TABLE).stream()
                 .filter(row -> CsvLoader.integer(row, "actor_id") == id)
                 .findFirst()
                 .map(this::map);
@@ -30,7 +37,7 @@ public class ActorCsvRepository implements ActorRepository {
     @Override
     public List<Actor> findAll() {
         List<Actor> actors = new ArrayList<>();
-        for (Map<String, String> row : loader.rows(TABLE)) {
+        for (Map<String, String> row : unit.loader().rows(TABLE)) {
             actors.add(map(row));
         }
         return actors;
@@ -38,20 +45,24 @@ public class ActorCsvRepository implements ActorRepository {
 
     @Override
     public Actor insert(Actor actor) {
-        CsvTable table = loader.table(TABLE);
-        int id = table.nextId("actor_id");
+        int id = unit.nextId(TABLE, "actor_id");
         Map<String, String> row = new LinkedHashMap<>();
         row.put("actor_id", String.valueOf(id));
         row.put("first_name", actor.firstName());
         row.put("last_name", actor.lastName());
-        table.append(row);
-        return actor.withId(id);
+        unit.stage(TABLE, row);
+        return identityMap.register(Actor.class, id, actor.withId(id));
     }
 
     private Actor map(Map<String, String> row) {
-        return new Actor(
-                CsvLoader.integer(row, "actor_id"),
+        int id = CsvLoader.integer(row, "actor_id");
+        Actor known = identityMap.get(Actor.class, id);
+        if (known != null) {
+            return known;
+        }
+        return identityMap.register(Actor.class, id, new Actor(
+                id,
                 CsvLoader.required(row, "first_name"),
-                CsvLoader.required(row, "last_name"));
+                CsvLoader.required(row, "last_name")));
     }
 }

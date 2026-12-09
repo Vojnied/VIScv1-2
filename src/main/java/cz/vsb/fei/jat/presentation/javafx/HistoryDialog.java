@@ -3,6 +3,7 @@ package cz.vsb.fei.jat.presentation.javafx;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
 
@@ -30,15 +31,22 @@ import javafx.scene.layout.VBox;
  */
 class HistoryDialog extends Dialog<Void> {
 
-    HistoryDialog(CustomerService customerService, RentalService rentalService) {
+    private final User actor;
+
+    HistoryDialog(CustomerService customerService, RentalService rentalService, User actor) {
+        this.actor = actor;
         setTitle("Customer rental history");
         setHeaderText("Pick a customer and load the rental history.");
 
         ComboBox<Customer> customerBox = new ComboBox<>();
         customerBox.setPrefWidth(260);
-        List<Customer> customerList = FxError.call(customerService::listCustomers);
+        List<Customer> customerList = customerChoices(customerService);
         customerBox.setItems(FXCollections.observableArrayList(
                 customerList == null ? List.of() : customerList));
+        customerBox.setDisable(!actor.isAdmin());
+        if (!actor.isAdmin() && customerList != null && !customerList.isEmpty()) {
+            customerBox.getSelectionModel().selectFirst();
+        }
         customerBox.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(Customer item, boolean empty) {
@@ -59,7 +67,8 @@ class HistoryDialog extends Dialog<Void> {
                 customerBox.getSelectionModel().selectedItemProperty().isNull());
         loadButton.setOnAction(e -> {
             Customer customer = customerBox.getSelectionModel().getSelectedItem();
-            List<Rental> rentals = FxError.call(() -> rentalService.rentalHistory(customer.id()));
+            List<Rental> rentals = FxError.call(() ->
+                    rentalService.rentalHistory(actor, customer.id()));
             historyTable.setItems(FXCollections.observableArrayList(rentals == null
                     ? List.of() : rentals));
         });
@@ -70,6 +79,18 @@ class HistoryDialog extends Dialog<Void> {
         getDialogPane().getButtonTypes().addAll(ButtonType.CLOSE);
         getDialogPane().setContent(form);
         getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
+    }
+
+    private List<Customer> customerChoices(CustomerService customerService) {
+        if (actor.isAdmin()) {
+            return FxError.call(() -> customerService.listCustomers(actor));
+        }
+        if (actor.customerId() == null) {
+            return List.of();
+        }
+        Customer own = FxError.call(() ->
+                customerService.getCustomer(actor, actor.customerId()));
+        return own == null ? List.of() : List.of(own);
     }
 
     private static void buildColumns(TableView<Rental> table) {

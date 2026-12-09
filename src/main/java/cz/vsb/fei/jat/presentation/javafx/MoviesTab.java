@@ -3,6 +3,7 @@ package cz.vsb.fei.jat.presentation.javafx;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
+import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CatalogService;
 
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import javafx.scene.layout.VBox;
 class MoviesTab {
 
     private final CatalogService catalog;
+    private final User actor;
     private final BorderPane pane = new BorderPane();
     private final TableView<Movie> table = new TableView<>();
     private final TextArea detailArea = new TextArea();
@@ -45,8 +47,9 @@ class MoviesTab {
     private Runnable changeListener;
     private boolean rendering; // selection listener fires while the list is rebuilt
 
-    MoviesTab(CatalogService catalog) {
+    MoviesTab(CatalogService catalog, User actor) {
         this.catalog = catalog;
+        this.actor = actor;
         detailArea.setEditable(false);
         detailArea.setPrefHeight(150);
         buildTable();
@@ -80,12 +83,14 @@ class MoviesTab {
         durationField.setPrefWidth(170);
         castField.setPrefWidth(240);
         genresField.setPrefWidth(240);
-        Button addButton = new Button("Add movie");
-        addButton.setOnAction(e -> FxError.run(this::addMovie));
-        HBox form = new HBox(8, titleField, yearField, durationField,
-                castField, genresField, addButton);
-        form.setPadding(new Insets(10));
-        pane.setBottom(form);
+        if (actor.isAdmin()) {
+            Button addButton = new Button("Add movie");
+            addButton.setOnAction(e -> FxError.run(this::addMovie));
+            HBox form = new HBox(8, titleField, yearField, durationField,
+                    castField, genresField, addButton);
+            form.setPadding(new Insets(10));
+            pane.setBottom(form);
+        }
     }
 
     void setOnChange(Runnable listener) {
@@ -172,7 +177,7 @@ class MoviesTab {
         Integer duration = parseOptionalInt(durationField.getText());
         List<Integer> actorIds = parseIds(castField.getText());
         List<Integer> genreIds = parseIds(genresField.getText());
-        catalog.addMovie(new Movie(0, title, year, duration), actorIds, genreIds);
+        catalog.addMovie(actor, new Movie(0, title, year, duration), actorIds, genreIds);
         titleField.clear();
         yearField.clear();
         durationField.clear();

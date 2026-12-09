@@ -23,6 +23,13 @@ INSERT INTO Customer (first_name, last_name, phone) VALUES
 (N'Lucie',  N'Dvorakova',  '+420777555666');
 GO
 
+-- Demo accounts (plain text on purpose, school project).
+-- admin has no customer; user is linked to customer 1 (Jan Novak).
+INSERT INTO AppUser (username, password, user_role, customer_id) VALUES
+(N'admin', N'admin', N'ADMIN', NULL),
+(N'user',  N'user',  N'USER',  1);
+GO
+
 INSERT INTO Movie (title, release_year, duration_minutes) VALUES
 (N'The Matrix',               1999, 136),
 (N'Inception',                2010, 148),

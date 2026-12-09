@@ -6,6 +6,7 @@ import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalBranch;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,18 +23,19 @@ public final class RentalMapper {
     private RentalMapper() {
     }
 
-    public static RentalBuilder builder(ResultSet rs) throws SQLException {
+    public static RentalBuilder builder(ResultSet rs, IdentityMap identityMap) throws SQLException {
         return new RentalBuilder(
                 rs.getInt("r_id"),
-                CustomerMapper.map(rs, "c_"),
-                EmployeeMapper.map(rs, "e_"),
-                BranchMapper.map(rs, "rb_"),
+                CustomerMapper.map(rs, "c_", identityMap),
+                EmployeeMapper.map(rs, "e_", identityMap),
+                BranchMapper.map(rs, "rb_", identityMap),
                 rs.getObject("r_rental_date", LocalDate.class),
                 RentalStatus.fromDb(rs.getString("r_status")));
     }
 
-    public static Rental map(ResultSet rs, List<RentalItem> items) throws SQLException {
-        return builder(rs).build(items);
+    public static Rental map(ResultSet rs, List<RentalItem> items, IdentityMap identityMap)
+            throws SQLException {
+        return builder(rs, identityMap).build(items);
     }
 
     public static final class RentalBuilder {
@@ -46,8 +48,8 @@ public final class RentalMapper {
         private final RentalStatus status;
         private final List<RentalItem> items = new ArrayList<>();
 
-        private RentalBuilder(int id, Customer customer, Employee employee, RentalBranch branch,
-                              LocalDate rentalDate, RentalStatus status) {
+        private RentalBuilder(int id, Customer customer, Employee employee,
+                              RentalBranch branch, LocalDate rentalDate, RentalStatus status) {
             this.id = id;
             this.customer = customer;
             this.employee = employee;

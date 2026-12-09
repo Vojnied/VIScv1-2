@@ -1,6 +1,8 @@
 package cz.vsb.fei.jat.presentation.console;
 
+import cz.vsb.fei.jat.domain.AccessDeniedException;
 import cz.vsb.fei.jat.domain.Actor;
+import cz.vsb.fei.jat.domain.AuthenticationException;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.DataAccessException;
 import cz.vsb.fei.jat.domain.Employee;
@@ -11,6 +13,8 @@ import cz.vsb.fei.jat.domain.MovieDetail;
 import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.service.AuthService;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
@@ -25,16 +29,22 @@ import java.util.stream.Collectors;
 public class ConsoleApp {
 
     private final String storageLabel;
+    private final AuthService auth;
     private final CatalogService catalog;
     private final CustomerService customers;
     private final RentalService rentals;
     private final Scanner in;
     private final PrintStream out;
 
-    public ConsoleApp(String storageLabel, CatalogService catalog,
-                      CustomerService customers, RentalService rentals,
-                      Scanner in, PrintStream out) {
+    private User currentUser;
+    private boolean running = true;
+    private boolean sessionActive;
+
+    public ConsoleApp(String storageLabel, AuthService auth,
+                      CatalogService catalog, CustomerService customers,
+                      RentalService rentals, Scanner in, PrintStream out) {
         this.storageLabel = storageLabel;
+        this.auth = auth;
         this.catalog = catalog;
         this.customers = customers;
         this.rentals = rentals;
@@ -45,43 +55,162 @@ public class ConsoleApp {
     public void run() {
         out.println("=== Movie Rental ===");
         out.println("Storage: " + storageLabel);
-        boolean running = true;
         while (running) {
-            printMenu();
+            User user = loginMenu();
+            if (user == null) {
+                break;
+            }
+            currentUser = user;
+            sessionActive = true;
+            out.println("Signed in as " + user.username() + " (" + user.role() + ").");
+            while (running && sessionActive) {
+                printMenu();
+                String choice = readLine("Choice: ");
+                if (choice == null) {
+                    running = false;
+                    break;
+                }
+                if (choice.isBlank()) {
+                    continue;
+                }
+                try {
+                    handle(choice.trim());
+                } catch (AuthenticationException | AccessDeniedException
+                         | NotFoundException | DataAccessException e) {
+                    out.println("Error: " + e.getMessage());
+                } catch (RuntimeException e) {
+                    out.println("Error: " + e.getMessage());
+                }
+            }
+            currentUser = null;
+        }
+        out.println("Bye.");
+    }
+
+    /**
+     * Returns the signed-in user, or null when the application should exit.
+     * Registration signs the new USER in immediately.
+     */
+    private User loginMenu() {
+        while (running) {
+            out.println();
+            out.println("1) Log in");
+            out.println("2) Register");
+            out.println("0) Exit");
             String choice = readLine("Choice: ");
             if (choice == null) {
                 running = false;
-                break;
-            }
-            if (choice.isBlank()) {
-                continue;
+                return null;
             }
             try {
-                running = handle(choice.trim());
-            } catch (NotFoundException | DataAccessException e) {
+                switch (choice.trim()) {
+                    case "1" -> {
+                        User user = login();
+                        if (user != null) {
+                            return user;
+                        }
+                    }
+                    case "2" -> {
+                        User user = registerAccount();
+                        if (user != null) {
+                            return user;
+                        }
+                    }
+                    case "0" -> {
+                        running = false;
+                        return null;
+                    }
+                    default -> out.println("Unknown choice: " + choice);
+                }
+            } catch (AuthenticationException | DataAccessException e) {
                 out.println("Error: " + e.getMessage());
             } catch (RuntimeException e) {
                 out.println("Error: " + e.getMessage());
             }
         }
-        out.println("Bye.");
+        return null;
+    }
+
+    private User login() {
+        String username = readNonBlank("Username: ");
+        if (username == null) {
+            return null;
+        }
+        String password = readNonBlank("Password: ");
+        if (password == null) {
+            return null;
+        }
+        return auth.login(username, password);
+    }
+
+    private User registerAccount() {
+        String username = readNonBlank("New username: ");
+        if (username == null) {
+            return null;
+        }
+        String password = readNonBlank("Password: ");
+        if (password == null) {
+            return null;
+        }
+        String firstName = readNonBlank("First name: ");
+        if (firstName == null) {
+            return null;
+        }
+        String lastName = readNonBlank("Last name: ");
+        if (lastName == null) {
+            return null;
+        }
+        String phone = readLine("Phone (optional): ");
+        User user = auth.register(username, password, firstName, lastName, phone);
+        out.println("Account '" + user.username() + "' registered (customer #"
+                + user.customerId() + ").");
+        return user;
     }
 
     private void printMenu() {
         out.println();
-        out.println("1) List movies");
-        out.println("2) Movie detail");
-        out.println("3) List customers");
-        out.println("4) Register customer");
-        out.println("5) Rent copies");
-        out.println("6) Return item");
-        out.println("7) Cancel rental");
-        out.println("8) Show active rentals");
-        out.println("9) Customer rental history");
+        out.println("--- " + currentUser.username() + " (" + currentUser.role() + ") ---");
+        if (currentUser.isAdmin()) {
+            out.println("1) List movies");
+            out.println("2) Movie detail");
+            out.println("3) List customers");
+            out.println("4) Register customer");
+            out.println("5) Rent copies");
+            out.println("6) Return item");
+            out.println("7) Cancel rental");
+            out.println("8) Show active rentals");
+            out.println("9) Customer rental history");
+        } else {
+            out.println("1) List movies");
+            out.println("2) Movie detail");
+            out.println("3) Rent copies");
+            out.println("4) Return my item");
+            out.println("5) Cancel my rental");
+            out.println("6) Show my active rentals");
+            out.println("7) My rental history");
+        }
+        out.println("L) Log out");
         out.println("0) Exit");
     }
 
-    private boolean handle(String choice) {
+    private void handle(String choice) {
+        if (choice.equalsIgnoreCase("L")) {
+            sessionActive = false;
+            out.println("Signed out.");
+            return;
+        }
+        if (choice.equals("0")) {
+            running = false;
+            return;
+        }
+        if (currentUser.isAdmin()) {
+            handleAdmin(choice);
+        } else {
+            handleUser(choice);
+        }
+    }
+
+    private void handleAdmin(String choice) {
         switch (choice) {
             case "1" -> listMovies();
             case "2" -> showMovieDetail();
@@ -90,14 +219,25 @@ public class ConsoleApp {
             case "5" -> rent();
             case "6" -> returnItem();
             case "7" -> cancelRental();
-            case "8" -> showRentals(rentals.listActiveRentals(), "Active rentals");
+            case "8" -> showRentals(rentals.listActiveRentals(currentUser),
+                    "Active rentals");
             case "9" -> customerHistory();
-            case "0" -> {
-                return false;
-            }
             default -> out.println("Unknown choice: " + choice);
         }
-        return true;
+    }
+
+    private void handleUser(String choice) {
+        switch (choice) {
+            case "1" -> listMovies();
+            case "2" -> showMovieDetail();
+            case "3" -> rentForSelf();
+            case "4" -> returnItem();
+            case "5" -> cancelRental();
+            case "6" -> showRentals(rentals.listActiveRentals(currentUser),
+                    "My active rentals");
+            case "7" -> myHistory();
+            default -> out.println("Unknown choice: " + choice);
+        }
     }
 
     private void listMovies() {
@@ -150,7 +290,7 @@ public class ConsoleApp {
     }
 
     private void listCustomers() {
-        List<Customer> all = customers.listCustomers();
+        List<Customer> all = customers.listCustomers(currentUser);
         if (all.isEmpty()) {
             out.println("No customers.");
             return;
@@ -175,7 +315,7 @@ public class ConsoleApp {
             return;
         }
         String phone = readLine("Phone (optional): ");
-        Customer saved = customers.registerCustomer(
+        Customer saved = customers.registerCustomer(currentUser,
                 new Customer(0, firstName, lastName,
                         phone == null || phone.isBlank() ? null : phone));
         out.println("Registered customer #" + saved.id() + ".");
@@ -194,6 +334,14 @@ public class ConsoleApp {
             return;
         }
         rentFor(customerId);
+    }
+
+    private void rentForSelf() {
+        if (currentUser.customerId() == null) {
+            out.println("This account is not linked to a customer; ask an admin.");
+            return;
+        }
+        rentFor(currentUser.customerId());
     }
 
     private void rentFor(int customerId) {
@@ -219,7 +367,7 @@ public class ConsoleApp {
                 }
             }
         }
-        Rental rental = rentals.rent(customerId, employeeId, copyIds);
+        Rental rental = rentals.rent(currentUser, customerId, employeeId, copyIds);
         out.println("Rental #" + rental.id() + " created.");
         printRental(rental, LocalDate.now());
     }
@@ -239,22 +387,22 @@ public class ConsoleApp {
     }
 
     private void returnItem() {
-        showRentals(rentals.listActiveRentals(), "Active rentals");
+        showRentals(rentals.listActiveRentals(currentUser), "Active rentals");
         Integer itemId = readInt("Rental item id to return: ");
         if (itemId == null) {
             return;
         }
-        RentalItem returned = rentals.returnItem(itemId);
+        RentalItem returned = rentals.returnItem(currentUser, itemId);
         out.println("Item #" + returned.id() + " returned on " + returned.returnDate() + ".");
     }
 
     private void cancelRental() {
-        showRentals(rentals.listActiveRentals(), "Active rentals");
+        showRentals(rentals.listActiveRentals(currentUser), "Active rentals");
         Integer rentalId = readInt("Rental id to cancel: ");
         if (rentalId == null) {
             return;
         }
-        rentals.cancelRental(rentalId);
+        rentals.cancelRental(currentUser, rentalId);
         out.println("Rental #" + rentalId + " cancelled; its open copies are free again.");
     }
 
@@ -263,9 +411,20 @@ public class ConsoleApp {
         if (customerId == null) {
             return;
         }
-        Customer customer = customers.getCustomer(customerId);
-        showRentals(rentals.rentalHistory(customerId),
+        Customer customer = customers.getCustomer(currentUser, customerId);
+        showRentals(rentals.rentalHistory(currentUser, customerId),
                 "Rentals of " + customer.firstName() + " " + customer.lastName());
+    }
+
+    private void myHistory() {
+        if (currentUser.customerId() == null) {
+            out.println("This account is not linked to a customer; ask an admin.");
+            return;
+        }
+        int customerId = currentUser.customerId();
+        Customer customer = customers.getCustomer(currentUser, customerId);
+        showRentals(rentals.rentalHistory(currentUser, customerId),
+                "My rentals (" + customer.firstName() + " " + customer.lastName() + ")");
     }
 
     private void showRentals(List<Rental> rentalList, String title) {

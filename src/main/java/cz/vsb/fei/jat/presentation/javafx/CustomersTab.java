@@ -1,6 +1,7 @@
 package cz.vsb.fei.jat.presentation.javafx;
 
 import cz.vsb.fei.jat.domain.Customer;
+import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
@@ -34,6 +35,7 @@ class CustomersTab {
     private final CustomerService customers;
     private final CatalogService catalog;
     private final RentalService rentals;
+    private final User actor;
     private final BorderPane pane = new BorderPane();
     private final TableView<Customer> table = new TableView<>();
     private final TextField firstNameField = new TextField();
@@ -42,7 +44,9 @@ class CustomersTab {
 
     private Runnable changeListener;
 
-    CustomersTab(CustomerService customers, CatalogService catalog, RentalService rentals) {
+    CustomersTab(User actor, CustomerService customers, CatalogService catalog,
+                 RentalService rentals) {
+        this.actor = actor;
         this.customers = customers;
         this.catalog = catalog;
         this.rentals = rentals;
@@ -79,7 +83,7 @@ class CustomersTab {
 
     void refresh() {
         ObservableList<Customer> fresh = FXCollections.observableArrayList(
-                customers.listCustomers());
+                customers.listCustomers(actor));
         table.setItems(fresh);
     }
 
@@ -87,8 +91,9 @@ class CustomersTab {
         String firstName = firstNameField.getText();
         String lastName = lastNameField.getText();
         String phone = phoneField.getText();
-        Customer saved = customers.registerCustomer(new Customer(0, firstName, lastName,
-                phone == null || phone.isBlank() ? null : phone));
+        Customer saved = customers.registerCustomer(actor,
+                new Customer(0, firstName, lastName,
+                        phone == null || phone.isBlank() ? null : phone));
         firstNameField.clear();
         lastNameField.clear();
         phoneField.clear();
@@ -105,7 +110,8 @@ class CustomersTab {
         question.setHeaderText("Registered customer #" + saved.id());
         Optional<ButtonType> answer = question.showAndWait();
         if (answer.isPresent() && answer.get() == ButtonType.OK) {
-            RentDialog dialog = RentDialog.forCustomer(rentals, customers, catalog, saved);
+            RentDialog dialog = RentDialog.forCustomer(rentals, customers,
+                    catalog, actor, saved);
             dialog.showAndWait();
         }
     }

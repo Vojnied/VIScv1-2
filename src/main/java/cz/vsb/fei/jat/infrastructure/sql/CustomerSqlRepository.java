@@ -1,6 +1,7 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.domain.Customer;
+import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.CustomerMapper;
 import cz.vsb.fei.jat.repository.CustomerRepository;
 
@@ -14,15 +15,21 @@ public class CustomerSqlRepository implements CustomerRepository {
                     + "last_name AS c_last_name, phone AS c_phone FROM dbo.Customer";
 
     private final Jdbc jdbc;
+    private final IdentityMap identityMap;
 
-    public CustomerSqlRepository(Jdbc jdbc) {
+    public CustomerSqlRepository(Jdbc jdbc, IdentityMap identityMap) {
         this.jdbc = jdbc;
+        this.identityMap = identityMap;
     }
 
     @Override
     public Optional<Customer> findById(int id) {
+        Customer known = identityMap.get(Customer.class, id);
+        if (known != null) {
+            return Optional.of(known);
+        }
         return jdbc.query(SELECT + " WHERE customer_id = ?", new Object[]{id},
-                        rs -> CustomerMapper.map(rs, "c_"))
+                        rs -> CustomerMapper.map(rs, "c_", identityMap))
                 .stream()
                 .findFirst();
     }
@@ -30,7 +37,7 @@ public class CustomerSqlRepository implements CustomerRepository {
     @Override
     public List<Customer> findAll() {
         return jdbc.query(SELECT + " ORDER BY customer_id", new Object[0],
-                rs -> CustomerMapper.map(rs, "c_"));
+                rs -> CustomerMapper.map(rs, "c_", identityMap));
     }
 
     @Override
@@ -38,6 +45,6 @@ public class CustomerSqlRepository implements CustomerRepository {
         int id = jdbc.insertReturningKey(
                 "INSERT INTO dbo.Customer (first_name, last_name, phone) VALUES (?, ?, ?)",
                 new Object[]{customer.firstName(), customer.lastName(), customer.phone()});
-        return customer.withId(id);
+        return identityMap.register(Customer.class, id, customer.withId(id));
     }
 }

@@ -1,0 +1,3 @@
+user_id;username;password;role;customer_id
+1;admin;admin;ADMIN;
+2;user;user;USER;1

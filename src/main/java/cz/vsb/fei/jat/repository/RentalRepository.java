@@ -17,11 +17,17 @@ public interface RentalRepository {
      * Inserts the rental together with all of its items. The operation must be
      * atomic: either the rental and every item are stored, or nothing is.
      */
+    /**
+     * Inserts exactly one rental header row; the items in the record are
+     * ignored and have to be inserted one by one through RentalItemRepository.
+     */
     Rental insert(Rental rental);
 
     List<Rental> findByCustomer(int customerId);
 
     List<Rental> findActive();
+
+    List<Rental> findActiveByCustomer(int customerId);
 
     void markItemReturned(int rentalItemId, LocalDate returnDate);
 

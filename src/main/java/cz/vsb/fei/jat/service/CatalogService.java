@@ -5,8 +5,9 @@ import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
 import cz.vsb.fei.jat.domain.NotFoundException;
-import cz.vsb.fei.jat.repository.MovieCopyRepository;
-import cz.vsb.fei.jat.repository.MovieRepository;
+import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.repository.UnitOfWork;
+import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.util.List;
 
@@ -15,43 +16,90 @@ public class CatalogService {
     private static final int MIN_RELEASE_YEAR = 1888;
     private static final int MAX_RELEASE_YEAR = 2100;
 
-    private final MovieRepository movies;
-    private final MovieCopyRepository copies;
+    private final UnitOfWorkFactory factory;
 
-    public CatalogService(MovieRepository movies, MovieCopyRepository copies) {
-        this.movies = movies;
-        this.copies = copies;
+    public CatalogService(UnitOfWorkFactory factory) {
+        this.factory = factory;
     }
 
     public List<Movie> listMovies() {
-        return movies.findAll();
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Movie> movies = unit.movies().findAll();
+            unit.commit();
+            return movies;
+        }
     }
 
     public MovieDetail getMovieDetail(int movieId) {
-        return movies.findDetail(movieId)
-                .orElseThrow(() -> new NotFoundException("Movie " + movieId + " does not exist"));
+        try (UnitOfWork unit = factory.createUnit()) {
+            MovieDetail detail = unit.movies().findDetail(movieId)
+                    .orElseThrow(() -> new NotFoundException("Movie " + movieId + " does not exist"));
+            unit.commit();
+            return detail;
+        }
     }
 
     public List<MovieCopy> listCopies(int movieId) {
         requireMovie(movieId);
-        return copies.findByMovie(movieId);
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<MovieCopy> copies = unit.copies().findByMovie(movieId);
+            unit.commit();
+            return copies;
+        }
     }
 
     public List<MovieCopy> listAvailableCopies(int movieId) {
         requireMovie(movieId);
-        return copies.findAvailableByMovie(movieId);
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<MovieCopy> copies = unit.copies().findAvailableByMovie(movieId);
+            unit.commit();
+            return copies;
+        }
     }
 
     public boolean isCopyAvailable(int copyId) {
-        return copies.isAvailable(copyId);
+        try (UnitOfWork unit = factory.createUnit()) {
+            boolean available = unit.copies().isAvailable(copyId);
+            unit.commit();
+            return available;
+        }
     }
 
     /**
-     * Inserts the movie together with its cast and genres.
+     * Inserts the movie together with its cast and genre link rows, one row at
+     * a time, inside one unit of work; the aggregate read model is loaded in a
+     * second unit afterwards so both backends see committed data.
      */
-    public MovieDetail addMovie(Movie movie, List<Integer> actorIds, List<Integer> genreIds) {
+    public MovieDetail addMovie(User actor, Movie movie, List<Integer> actorIds,
+                                List<Integer> genreIds) {
+        Authorization.requireAdmin(actor, "add movies");
         validate(movie);
-        return movies.insert(movie, actorIds, genreIds);
+        Movie saved;
+        try (UnitOfWork unit = factory.createUnit()) {
+            for (Integer actorId : actorIds) {
+                unit.actors().findById(actorId)
+                        .orElseThrow(() -> new NotFoundException(
+                                "Actor " + actorId + " does not exist"));
+            }
+            for (Integer genreId : genreIds) {
+                unit.genres().findById(genreId)
+                        .orElseThrow(() -> new NotFoundException(
+                                "Genre " + genreId + " does not exist"));
+            }
+            saved = unit.movies().insert(movie);
+            for (Integer actorId : actorIds) {
+                unit.movies().addActor(saved.id(), actorId);
+            }
+            for (Integer genreId : genreIds) {
+                unit.movies().addGenre(saved.id(), genreId);
+            }
+            unit.commit();
+        }
+        try (UnitOfWork unit = factory.createUnit()) {
+            return unit.movies().findDetail(saved.id())
+                    .orElseThrow(() -> new NotFoundException(
+                            "Movie " + saved.id() + " does not exist"));
+        }
     }
 
     private void validate(Movie movie) {
@@ -69,7 +117,11 @@ public class CatalogService {
     }
 
     private void requireMovie(int movieId) {
-        movies.findById(movieId)
-                .orElseThrow(() -> new NotFoundException("Movie " + movieId + " does not exist"));
+        try (UnitOfWork unit = factory.createUnit()) {
+            if (unit.movies().findById(movieId).isEmpty()) {
+                throw new NotFoundException("Movie " + movieId + " does not exist");
+            }
+            unit.commit();
+        }
     }
 }

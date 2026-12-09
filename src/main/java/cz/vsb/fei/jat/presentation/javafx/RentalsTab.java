@@ -3,6 +3,7 @@ package cz.vsb.fei.jat.presentation.javafx;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
@@ -35,6 +36,7 @@ class RentalsTab {
     private final CustomerService customerService;
     private final RentalService rentalService;
     private final CatalogService catalogService;
+    private final User actor;
     private final BorderPane pane = new BorderPane();
     private final TableView<Rental> rentalsTable = new TableView<>();
     private final TableView<RentalItem> itemsTable = new TableView<>();
@@ -42,10 +44,11 @@ class RentalsTab {
     private Runnable changeListener;
 
     RentalsTab(CustomerService customerService, RentalService rentalService,
-            CatalogService catalogService) {
+            CatalogService catalogService, User actor) {
         this.customerService = customerService;
         this.rentalService = rentalService;
         this.catalogService = catalogService;
+        this.actor = actor;
         buildRentalColumns();
         buildItemColumns();
 
@@ -53,7 +56,8 @@ class RentalsTab {
         rentButton.setOnAction(e -> rentCopies());
         Button refreshButton = new Button("Refresh");
         refreshButton.setOnAction(e -> FxError.run(this::refresh));
-        Button historyButton = new Button("Customer history");
+        Button historyButton = new Button(
+                actor.isAdmin() ? "Customer history" : "My history");
         historyButton.setOnAction(e -> showHistory());
         HBox top = new HBox(10, rentButton, refreshButton, historyButton);
         top.setPadding(new Insets(10));
@@ -90,13 +94,14 @@ class RentalsTab {
 
     void refresh() {
         ObservableList<Rental> fresh = FXCollections.observableArrayList(
-                rentalService.listActiveRentals());
+                rentalService.listActiveRentals(actor));
         rentalsTable.setItems(fresh);
         showItems(rentalsTable.getSelectionModel().getSelectedItem());
     }
 
     private void rentCopies() {
-        RentDialog dialog = new RentDialog(rentalService, customerService, catalogService);
+        RentDialog dialog = new RentDialog(rentalService, customerService,
+                catalogService, actor);
         dialog.show();
     }
 
@@ -106,7 +111,7 @@ class RentalsTab {
             FxError.show("Select an item of the chosen rental first.");
             return;
         }
-        RentalItem returned = FxError.call(() -> rentalService.returnItem(selected.id()));
+        RentalItem returned = FxError.call(() -> rentalService.returnItem(actor, selected.id()));
         if (returned != null) {
             afterMutation();
         }
@@ -129,7 +134,7 @@ class RentalsTab {
             return;
         }
         Boolean cancelled = FxError.call(() -> {
-            rentalService.cancelRental(selected.id());
+            rentalService.cancelRental(actor, selected.id());
             return Boolean.TRUE;
         });
         if (cancelled != null) {
@@ -138,7 +143,7 @@ class RentalsTab {
     }
 
     private void showHistory() {
-        HistoryDialog dialog = new HistoryDialog(customerService, rentalService);
+        HistoryDialog dialog = new HistoryDialog(customerService, rentalService, actor);
         dialog.show();
     }
 

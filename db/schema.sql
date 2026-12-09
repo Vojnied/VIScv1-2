@@ -21,6 +21,25 @@ CREATE TABLE Customer (
     phone VARCHAR(20)
 );
 
+-- Login accounts. "User" is a reserved keyword, so the table is AppUser.
+-- user_role is ADMIN or USER; customer_id is NULL for admins and links a
+-- regular account to the customer whose rentals it may see.
+CREATE TABLE AppUser (
+    user_id INT IDENTITY(1,1) PRIMARY KEY,
+    username NVARCHAR(50) NOT NULL,
+    password NVARCHAR(100) NOT NULL,
+    user_role NVARCHAR(10) NOT NULL,
+    customer_id INT NULL,
+
+    CONSTRAINT UQ_AppUser_Username UNIQUE (username),
+
+    FOREIGN KEY (customer_id)
+        REFERENCES Customer(customer_id),
+
+    CONSTRAINT CK_AppUser_Role
+        CHECK (user_role IN (N'ADMIN', N'USER'))
+);
+
 CREATE TABLE Movie (
     movie_id INT IDENTITY(1,1) PRIMARY KEY,
     title NVARCHAR(100) NOT NULL,

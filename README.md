@@ -7,7 +7,7 @@ OpenJFX for the GUI. Both UIs can run on two interchangeable storage backends
 selected by configuration:
 
 - **SQL Server** (`storage=sql`) using plain JDBC,
-- **CSV files** (`storage=csv`) using `java.nio.file`.
+- **CSV files** (`storage=csv`, or the alias `storage=text`) using `java.nio.file`.
 
 The domain model and the services are completely independent of the storage
 implementation and of the UI.
@@ -31,16 +31,21 @@ The default test suite uses the CSV backend on temporary copies of
 `data/csv`, so **no database is needed**. It covers the repositories, the
 services and the console-independent business rules.
 
-An optional, read-only SQL integration test is skipped by default. To run it
-after applying the schema and seed data:
+An optional set of SQL integration tests is skipped by default because it
+needs a real, populated `MovieRental` database. To run it after applying the
+schema and seed data (and `db/auth.sql` if the database already existed):
 
 ```sh
 mvn test -Dsql.test=true
 ```
 
-Credentials come from `config.properties` / `DB_PASSWORD`, or from `-Ddb.user`
-and `-Ddb.password` for a one-off run. The SQL test checks the shape of the
-joined reads, so it works with any populated `MovieRental` database.
+Two opt-in tests are included: a read-only smoke test of the joined queries
+and a shared-connection test that proves the repositories of one unit of work
+reference each other's yet-uncommitted writes (the row becomes visible to the
+foreign key check of a second insert on the same connection) and that
+`rollback()` removes them. The SQL tests never assert exact data, so they work
+with any populated database. Credentials come from `config.properties` /
+`DB_PASSWORD`, or from `-Ddb.user` and `-Ddb.password` for a one-off run.
 
 ## Run
 
@@ -61,12 +66,15 @@ java "-Dstdout.encoding=UTF-8" -cp "target\classes;$(Get-Content cp.txt)" cz.vsb
 
 The UTF-8 flag keeps non-ASCII output readable. The application also wraps
 `System.out` in a UTF-8 `PrintStream`; on legacy consoles run `chcp 65001`
-first if needed.
+first if needed. The console starts with a login/register menu; the demo
+accounts are `admin/admin` (ADMIN) and `user/user` (USER, customer 1).
 
 ## JavaFX UI
 
 A window UI with the same features lives in `presentation.javafx`. On Windows
-run it through the Maven plugin (it manages the JavaFX module path):
+run it through the Maven plugin (it manages the JavaFX module path). A login
+dialog appears before the main window; registering a new user signs it in
+immediately, and the header has a Log out button.
 
 ```sh
 mvn javafx:run
@@ -82,19 +90,20 @@ mvn -q dependency:build-classpath "-Dmdep.outputFile=cp.txt"
 java -cp "target\classes;$(Get-Content cp.txt)" cz.vsb.fei.jat.FxApp
 ```
 
-The window has three tabs: **Movies** (list, detail with cast/genres/copies,
-add-movie form), **Customers** (list, register form with an optional immediate
-rent), and **Rentals** (active rentals, rent dialog, return, cancel, customer
-history). The title bar shows the active storage backend. JavaFX 26.0.2 needs
-JDK 24+ at runtime; the console UI keeps working on JDK 21. On JDK 24+/25
-JavaFX may print benign native-access warnings when started from the
-classpath.
+The window tabs depend on the signed-in role. **Movies** (list, detail with
+cast/genres/copies; the add-movie form is ADMIN-only), **Customers** (ADMIN
+only: list, register form with an optional immediate rent), and **Rentals**
+(ADMIN sees all active rentals; USER sees only their own; the rent dialog and
+history are fixed to the USER's customer). The title bar shows the active
+storage backend and the signed-in account. JavaFX 26.0.2 needs JDK 24+ at
+runtime; the console UI keeps working on JDK 21. On JDK 24+/25 JavaFX may print
+benign native-access warnings when started from the classpath.
 
 ## Configuration
 
 | key | default | meaning |
 | --- | --- | --- |
-| `storage` | `csv` | `sql` or `csv` |
+| `storage` | `csv` | `sql`, `csv` or `text` (alias of `csv`) |
 | `db.host` | `localhost` | SQL Server host |
 | `db.port` | `1433` | SQL Server port |
 | `db.name` | `MovieRental` | database name |
@@ -118,6 +127,14 @@ committed.
    sqlcmd -S localhost -U sa -d MovieRental -i db/seed.sql
    ```
 
+   On a database that already has the movie data from an older version, do
+   **not** re-run `seed.sql` (it would duplicate rows); apply only the login
+   table and demo accounts:
+
+   ```sh
+   sqlcmd -S localhost -U sa -d MovieRental -i db/auth.sql
+   ```
+
 3. Set `storage=sql` and the `db.*` values in `config.properties`.
 4. Run the application.
 
@@ -126,27 +143,67 @@ committed.
 This is the default and needs no setup. Every table is one `;`-separated file
 with a header row in `data/csv`; an empty value means `NULL`, values containing
 `;`, quotes or line breaks are quoted (a doubled quote is an escape). New rows
-receive `max(id) + 1` because CSV has no identity columns.
+receive `max(id) + 1` because CSV has no identity columns - and the id is
+allocated counting rows already buffered in the current unit, so two inserts
+of the same table in one unit never collide.
 
-## Architecture
+## Unit of work
+
+Repositories are exposed through a unit of work
+(`repository.UnitOfWorkFactory` / `repository.UnitOfWork`). A unit of work
+represents one use case: every public service method opens one unit, performs
+its reads and writes and ends with `commit()`. A failure makes the closing
+`close()` roll back - no use case ever persists a partial state. The unit is
+created with one shared connection, so writes made through one repository are
+visible to the other repositories of the same unit even before the commit
+(needed for inserting a freshly registered customer together with a rental
+header that references it). The factory is the only type aware of the concrete
+backend; it is selected once in `infrastructure.UnitOfWorkFactories`:
+
+- **SQL:** `SqlUnitOfWorkFactory` opens a JDBC connection per unit with
+  auto-commit off; `commit()`/`rollback()` map to the SQL transaction, all
+  repositories share the connection.
+- **CSV:** `TextUnitOfWork` stages both inserts and full-table rewrites in one
+  ordered buffer and replays them onto the files on `commit()`; `rollback()`
+  and `close()` discard the buffer, so nothing is written on a failed use
+  case. Reads through the repositories always see committed data only, and a
+  unit must not depend on its own updates being readable afterwards (the
+  services never do that - each use case is one unit and finishes it).
+
+### Identity map
+
+Each unit creates one `infrastructure.IdentityMap` and hands it to all of its
+repositories and mappers. It maps `(entity class, primary key)` to exactly one
+instance, so within a use case an entity is never loaded into memory twice:
+`findById` returns the cached instance without querying, inserts register the
+returned object (except the rental header, which has no items yet), and parents
+reached through different queries are the same object (`rental.customer()` is
+the same instance as `customers().findById(...)`). The map is never static and
+never shared between units; it is discarded with the unit, which keeps memory
+bounded. Rental updates (`markItemReturned`, `updateStatus`, `deleteOpenItems`)
+invalidate the affected rental aggregate so it is rebuilt on the next read.
+The identity map does not replace the local de-duplication in `findDetail`: the
+cast/genre cartesian product still repeats rows, so the collections are still
+de-duplicated by id.
 
 ```
 presentation.console.ConsoleApp            presentation.javafx.*
         |                                  (FxApp bootstrap, tabs, dialogs)
         |                                  /
         v                                 /
-service.CatalogService / CustomerService / RentalService
-        |
+service.AuthService / CatalogService / CustomerService / RentalService
+        |     (one UnitOfWork + commit() per public method)
         v
-repository.*  (RepositoryFactory, *Repository, TransactionManager)
+repository.*  (UnitOfWorkFactory, UnitOfWork, *Repository, Connector)
         ^                    ^
         |                    |
 infrastructure.sql     infrastructure.csv
 (Jdbc, mappers,        (CsvTable, CsvLoader,
+ SqlUnitOfWork,         TextUnitOfWork,
  *SqlRepository)        *CsvRepository)
-        \                    /
-         \                  /
-          App + infrastructure.RepositoryFactories  (composition root)
+         \                    /
+          \                  /
+  infrastructure.UnitOfWorkFactories  (composition root)
 
 config.AppConfig            domain.*  (records, enums, PriceList, exceptions)
 ```
@@ -159,11 +216,11 @@ Dependency rules enforced by the project:
 - `presentation` depends on `service` and `domain`.
 - `java.sql` appears only in `infrastructure.sql`; file I/O for data only in
   `infrastructure.csv`.
-- The concrete factory (SQL or CSV) is selected once, in
-  `infrastructure.RepositoryFactories`; the rest of the application sees only
-  `RepositoryFactory`.
+- The concrete unit-of-work factory (SQL or CSV) is selected once, in
+  `infrastructure.UnitOfWorkFactories`; the rest of the application sees only
+  `UnitOfWorkFactory`.
 
-### Reads with joins
+## Reads with joins
 
 Repositories do not stitch lazy collections together in the presentation. The
 rental query joins `Rental`, `Customer`, `Employee`, the employee's branch, the
@@ -177,9 +234,48 @@ clients. The application computes availability itself
 (`condition = 'Good' AND NOT EXISTS (open rental item)`) so the same logic is
 exercised on both backends and the SQL implementation stays testable.
 
+## Authentication and roles
+
+Both UIs start with login/register. Accounts are stored in `AppUser` (SQL) or
+`User.csv` (CSV); the password is plain text on purpose (school project, not a
+real authentication system). Demo accounts:
+
+| username | password | role | customer |
+| --- | --- | --- | --- |
+| `admin` | `admin` | ADMIN | - |
+| `user` | `user` | USER | 1 (Jan Novak) |
+
+Self-registration creates a USER account and its `Customer` row in one unit of
+work, so a new user immediately has a customer id to rent for. ADMIN accounts
+are seeded only, not creatable from the UI.
+
+| action | USER | ADMIN |
+| --- | --- | --- |
+| browse movies, details, copies | yes | yes |
+| list all customers | no | yes |
+| register a customer (admin form) | no | yes |
+| rent copies | own customer only | any customer |
+| active rentals | own only | all |
+| rental history | own only | any customer |
+| return item / cancel rental | own rentals only | any rental |
+| add movie | no | yes |
+| self-register an account | yes (pre-login) | n/a |
+
+The checks live in the services (`service.Authorization`); the console and the
+JavaFX UI only choose which controls to show. A denied call throws
+`domain.AccessDeniedException`.
+
 ## Features
 
-Console menu:
+Console menus:
+
+Before login:
+
+1. Log in
+2. Register (creates a USER account and its customer record)
+0. Exit
+
+ADMIN menu:
 
 1. List movies (with the number of currently available copies)
 2. Movie detail (cast, genres, copies and their availability)
@@ -190,6 +286,19 @@ Console menu:
 7. Cancel rental
 8. Show active rentals
 9. Customer rental history
+L. Log out
+0. Exit
+
+USER menu:
+
+1. List movies
+2. Movie detail
+3. Rent copies (for the signed-in customer; employee is still selected)
+4. Return my item
+5. Cancel my rental
+6. Show my active rentals
+7. My rental history
+L. Log out
 0. Exit
 
 Business rules:
@@ -225,6 +334,7 @@ The SQL seed and the CSV files contain the same data:
 | RentalBranch | 2 (Ostrava, Olomouc) |
 | Employee | 4 |
 | Customer | 4 |
+| AppUser | 2 (admin, user) |
 | Movie | 5 |
 | Actor | 10 |
 | Genre | 6 |
@@ -239,21 +349,42 @@ check for the cartesian-product de-duplication in the movie detail query.
 ## Tests
 
 - `CsvCatalogRepositoryTest`, `CsvRentalRepositoryTest`,
-  `CustomerRepositoryContractTest` - repository behaviour on temporary CSV
-  copies (joins, availability, inserts, updates, quoting).
+  `CustomerRepositoryContractTest`, `UserRepositoryContractTest` - repository
+  behaviour on temporary CSV copies (joins, availability, inserts, updates,
+  quoting, login lookup).
+- `TextRollbackTest` - staged inserts and updates stay invisible on the files
+  unless the unit commits (CSV rollback semantics).
+- `IdentityMapTest`, `IdentityMapCsvTest` - identity-map semantics (canonical
+  instance per type and id, insert registration, invalidation) and the per-unit
+  scope on the CSV backend.
+- `AuthServiceTest` - login success/failure, duplicate username, and atomic
+  customer+user registration.
 - `CatalogServiceTest`, `CustomerServiceTest`, `RentalServiceTest` - business
-  rules with a fixed `Clock`, including return completion, cancel semantics,
-  duplicate/damaged/unavailable copy rejection.
-- `SqlIntegrationTest` - opt-in read-only SQL smoke test.
+  rules with a fixed `Clock`, including role/ownership checks: a USER sees only
+  their own rentals and cannot rent/return/cancel for someone else, add movies
+  or list customers.
+- `SqlIntegrationTest` - opt-in read-only SQL smoke test, including identity-map
+  checks: shared parent instances across repositories and a cached `findById`
+  issuing no query.
+- `SqlSharedConnectionTest` - opt-in test proving one unit of work runs on one
+  shared connection (uncommitted rows are cross-repository visible) and
+  rollback discards them.
 
 ## Known limitations
 
-- The CSV backend has no real transactions; `NoOpTransactionManager` executes
-  work directly. Concurrent writers are not coordinated. SQL Server gets real
-  transactions, and the unique open-copy index protects against a race between
-  two rentals of the same copy.
+- Concurrent writers are not coordinated. SQL Server protects against a race
+  between two rentals of the same copy with the unique open-copy index; the
+  CSV backend relies on whole-file rewrites and has no locking.
+- The identity map is per unit, so two service calls load their own instances
+  by design. A rental header inserted in a unit must not be re-read in that
+  same unit (it is deliberately not cached and would have no items yet); rent()
+  returns the assembled rental instead.
 - The console is intentionally simple; every action is entered by id. The
   JavaFX UI covers the same actions with forms and dialogs; service calls run
   synchronously on the FX thread (fine at this data scale), and the UI itself
   has no automated tests.
+- Authentication is deliberately minimal: passwords are stored and compared in
+  plain text, there is no password change, account deletion or admin account
+  creation screen, and the login session lives only in memory until the
+  application closes.
 - The SQL scripts use `GO`, so they must be run with `sqlcmd` or SSMS.

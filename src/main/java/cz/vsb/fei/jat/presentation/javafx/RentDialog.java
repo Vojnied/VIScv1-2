@@ -6,6 +6,7 @@ import cz.vsb.fei.jat.domain.Employee;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
 import cz.vsb.fei.jat.service.RentalService;
@@ -41,18 +42,25 @@ import javafx.util.StringConverter;
 class RentDialog extends Dialog<Rental> {
 
     private final RentalService rentals;
+    private final User actor;
     private final ComboBox<Customer> customerBox = new ComboBox<>();
     private final ComboBox<Employee> employeeBox = new ComboBox<>();
     private final ListView<CopyRow> copyList = new ListView<>();
 
-    RentDialog(RentalService rentals, CustomerService customers, CatalogService catalog) {
+    RentDialog(RentalService rentals, CustomerService customers, CatalogService catalog,
+               User actor) {
         this.rentals = rentals;
+        this.actor = actor;
         setTitle("Rent copies");
         setHeaderText("Create a rental: customer, employee and copies.");
 
-        List<Customer> customerList = FxError.call(customers::listCustomers);
+        List<Customer> customerList = customerChoices(customers);
         customerBox.setItems(FXCollections.observableArrayList(
                 customerList == null ? List.of() : customerList));
+        customerBox.setDisable(!actor.isAdmin());
+        if (!actor.isAdmin() && customerList != null && !customerList.isEmpty()) {
+            customerBox.getSelectionModel().selectFirst();
+        }
         customerBox.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(Customer item, boolean empty) {
@@ -119,7 +127,7 @@ class RentDialog extends Dialog<Rental> {
                 return;
             }
             Rental rental = FxError.call(() ->
-                    rentals.rent(customer.id(), employee.id(), copyIds));
+                    rentals.rent(actor, customer.id(), employee.id(), copyIds));
             if (rental == null) {
                 event.consume();
             } else {
@@ -140,9 +148,20 @@ class RentDialog extends Dialog<Rental> {
         getDialogPane().setMinWidth(Region.USE_PREF_SIZE);
     }
 
+    private List<Customer> customerChoices(CustomerService customers) {
+        if (actor.isAdmin()) {
+            return FxError.call(() -> customers.listCustomers(actor));
+        }
+        if (actor.customerId() == null) {
+            return List.of();
+        }
+        Customer own = FxError.call(() -> customers.getCustomer(actor, actor.customerId()));
+        return own == null ? List.of() : List.of(own);
+    }
+
     static RentDialog forCustomer(RentalService rentals, CustomerService customers,
-            CatalogService catalog, Customer preset) {
-        RentDialog dialog = new RentDialog(rentals, customers, catalog);
+            CatalogService catalog, User actor, Customer preset) {
+        RentDialog dialog = new RentDialog(rentals, customers, catalog, actor);
         dialog.customerBox.getSelectionModel().select(preset);
         return dialog;
     }

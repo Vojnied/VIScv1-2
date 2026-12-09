@@ -3,29 +3,43 @@ package cz.vsb.fei.jat.service;
 import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.NotFoundException;
-import cz.vsb.fei.jat.repository.CustomerRepository;
+import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.repository.UnitOfWork;
+import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.util.List;
 
 public class CustomerService {
 
-    private final CustomerRepository customers;
+    private final UnitOfWorkFactory factory;
 
-    public CustomerService(CustomerRepository customers) {
-        this.customers = customers;
+    public CustomerService(UnitOfWorkFactory factory) {
+        this.factory = factory;
     }
 
-    public List<Customer> listCustomers() {
-        return customers.findAll();
+    public List<Customer> listCustomers(User actor) {
+        Authorization.requireAdmin(actor, "list customers");
+        try (UnitOfWork unit = factory.createUnit()) {
+            List<Customer> customers = unit.customers().findAll();
+            unit.commit();
+            return customers;
+        }
     }
 
-    public Customer getCustomer(int customerId) {
-        return customers.findById(customerId)
-                .orElseThrow(() -> new NotFoundException(
-                        "Customer " + customerId + " does not exist"));
+    public Customer getCustomer(User actor, int customerId) {
+        Authorization.requireSelfOrAdmin(actor, customerId,
+                "You can only view your own customer profile");
+        try (UnitOfWork unit = factory.createUnit()) {
+            Customer customer = unit.customers().findById(customerId)
+                    .orElseThrow(() -> new NotFoundException(
+                            "Customer " + customerId + " does not exist"));
+            unit.commit();
+            return customer;
+        }
     }
 
-    public Customer registerCustomer(Customer customer) {
+    public Customer registerCustomer(User actor, Customer customer) {
+        Authorization.requireAdmin(actor, "register customers");
         if (customer.firstName() == null || customer.firstName().isBlank()) {
             throw new BusinessRuleException("First name must not be blank");
         }
@@ -35,6 +49,10 @@ public class CustomerService {
         if (customer.phone() != null && customer.phone().isBlank()) {
             throw new BusinessRuleException("Phone must be empty or a real number");
         }
-        return customers.insert(customer);
+        try (UnitOfWork unit = factory.createUnit()) {
+            Customer saved = unit.customers().insert(customer);
+            unit.commit();
+            return saved;
+        }
     }
 }

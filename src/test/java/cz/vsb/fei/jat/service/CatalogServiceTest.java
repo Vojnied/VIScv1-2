@@ -4,9 +4,9 @@ import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieDetail;
-import cz.vsb.fei.jat.repository.RepositoryFactory;
+import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
-import org.junit.jupiter.api.AfterEach;
+import cz.vsb.fei.jat.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,18 +24,13 @@ class CatalogServiceTest {
     @TempDir
     Path tempDir;
 
-    private RepositoryFactory factory;
+    private UnitOfWorkFactory factory;
     private CatalogService service;
 
     @BeforeEach
     void setUp() throws IOException {
         factory = CsvFixture.create(tempDir);
-        service = new CatalogService(factory.movies(), factory.copies());
-    }
-
-    @AfterEach
-    void tearDown() {
-        factory.close();
+        service = new CatalogService(factory);
     }
 
     @Test
@@ -61,7 +56,7 @@ class CatalogServiceTest {
 
     @Test
     void addsMovieWithCastAndGenres() {
-        MovieDetail detail = service.addMovie(
+        MovieDetail detail = service.addMovie(TestUsers.ADMIN,
                 new Movie(0, "Test Movie", 2020, 100),
                 List.of(1, 2), List.of(2, 6));
 
@@ -72,17 +67,24 @@ class CatalogServiceTest {
 
     @Test
     void rejectsInvalidMovieValues() {
-        assertThrows(BusinessRuleException.class, () -> service.addMovie(
+        assertThrows(BusinessRuleException.class, () -> service.addMovie(TestUsers.ADMIN,
                 new Movie(0, " ", 2020, 100), List.of(), List.of()));
-        assertThrows(BusinessRuleException.class, () -> service.addMovie(
+        assertThrows(BusinessRuleException.class, () -> service.addMovie(TestUsers.ADMIN,
                 new Movie(0, "Bad", 1800, 100), List.of(), List.of()));
-        assertThrows(BusinessRuleException.class, () -> service.addMovie(
+        assertThrows(BusinessRuleException.class, () -> service.addMovie(TestUsers.ADMIN,
                 new Movie(0, "Bad", 2020, 0), List.of(), List.of()));
     }
 
     @Test
     void rejectsUnknownActor() {
-        assertThrows(NotFoundException.class, () -> service.addMovie(
+        assertThrows(NotFoundException.class, () -> service.addMovie(TestUsers.ADMIN,
                 new Movie(0, "Bad cast", 2020, 100), List.of(999), List.of()));
+    }
+
+    @Test
+    void rejectsAddMovieForUserRole() {
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.addMovie(TestUsers.user(1),
+                        new Movie(0, "Nope", 2020, 100), List.of(), List.of()));
     }
 }

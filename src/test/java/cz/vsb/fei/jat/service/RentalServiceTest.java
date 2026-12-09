@@ -5,9 +5,10 @@ import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.RentalStatus;
-import cz.vsb.fei.jat.repository.RepositoryFactory;
+import cz.vsb.fei.jat.repository.UnitOfWork;
+import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
-import org.junit.jupiter.api.AfterEach;
+import cz.vsb.fei.jat.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,25 +34,26 @@ class RentalServiceTest {
     @TempDir
     Path tempDir;
 
-    private RepositoryFactory factory;
+    private UnitOfWorkFactory factory;
     private RentalService service;
 
     @BeforeEach
     void setUp() throws IOException {
         factory = CsvFixture.create(tempDir);
-        service = new RentalService(
-                factory.rentals(), factory.customers(), factory.employees(),
-                factory.copies(), factory.transactions(), CLOCK);
+        service = new RentalService(factory, CLOCK);
     }
 
-    @AfterEach
-    void tearDown() {
-        factory.close();
+    private boolean copyAvailable(int copyId) {
+        try (UnitOfWork unit = factory.createUnit()) {
+            boolean available = unit.copies().isAvailable(copyId);
+            unit.commit();
+            return available;
+        }
     }
 
     @Test
     void rentsAvailableCopiesForSevenDays() {
-        Rental rental = service.rent(1, 2, List.of(2, 4));
+        Rental rental = service.rent(TestUsers.ADMIN, 1, 2, List.of(2, 4));
 
         assertEquals(3, rental.id());
         assertEquals(LocalDate.of(2026, 10, 1), rental.rentalDate());
@@ -61,86 +63,123 @@ class RentalServiceTest {
         assertEquals(LocalDate.of(2026, 10, 8), rental.items().get(0).dueDate());
         assertEquals(new BigDecimal("4.50"), rental.items().get(0).price());
         assertEquals(new BigDecimal("9.00"), rental.totalPrice());
-        assertEquals(2, factory.rentals().findActive().size());
+        assertEquals(2, activeCount());
+    }
+
+    private int activeCount() {
+        try (UnitOfWork unit = factory.createUnit()) {
+            return unit.rentals().findActive().size();
+        }
     }
 
     @Test
     void rejectsCopyThatIsAlreadyRented() {
-        assertThrows(BusinessRuleException.class, () -> service.rent(1, 1, List.of(1)));
+        assertThrows(BusinessRuleException.class, () -> service.rent(TestUsers.ADMIN, 1, 1, List.of(1)));
     }
 
     @Test
     void rejectsDamagedOrRetiredCopy() {
-        assertThrows(BusinessRuleException.class, () -> service.rent(1, 1, List.of(3)));
-        assertThrows(BusinessRuleException.class, () -> service.rent(1, 1, List.of(6)));
+        assertThrows(BusinessRuleException.class, () -> service.rent(TestUsers.ADMIN, 1, 1, List.of(3)));
+        assertThrows(BusinessRuleException.class, () -> service.rent(TestUsers.ADMIN, 1, 1, List.of(6)));
     }
 
     @Test
     void rejectsDuplicateCopies() {
-        assertThrows(BusinessRuleException.class, () -> service.rent(1, 1, List.of(2, 2)));
+        assertThrows(BusinessRuleException.class, () -> service.rent(TestUsers.ADMIN, 1, 1, List.of(2, 2)));
     }
 
     @Test
     void rejectsEmptyCopySelection() {
-        assertThrows(BusinessRuleException.class, () -> service.rent(1, 1, List.of()));
+        assertThrows(BusinessRuleException.class, () -> service.rent(TestUsers.ADMIN, 1, 1, List.of()));
     }
 
     @Test
     void rejectsUnknownCustomerEmployeeOrCopy() {
-        assertThrows(NotFoundException.class, () -> service.rent(999, 1, List.of(2)));
-        assertThrows(NotFoundException.class, () -> service.rent(1, 999, List.of(2)));
-        assertThrows(NotFoundException.class, () -> service.rent(1, 1, List.of(999)));
+        assertThrows(NotFoundException.class, () -> service.rent(TestUsers.ADMIN, 999, 1, List.of(2)));
+        assertThrows(NotFoundException.class, () -> service.rent(TestUsers.ADMIN, 1, 999, List.of(2)));
+        assertThrows(NotFoundException.class, () -> service.rent(TestUsers.ADMIN, 1, 1, List.of(999)));
     }
 
     @Test
     void returningLastOpenItemCompletesRentalAndFreesCopy() {
-        RentalItem returned = service.returnItem(1);
+        RentalItem returned = service.returnItem(TestUsers.ADMIN, 1);
 
         assertEquals(LocalDate.of(2026, 10, 1), returned.returnDate());
-        assertEquals(RentalStatus.COMPLETED, service.getRental(1).status());
-        assertTrue(factory.copies().isAvailable(1));
-        assertTrue(service.listActiveRentals().isEmpty());
+        assertEquals(RentalStatus.COMPLETED, service.getRental(TestUsers.ADMIN, 1).status());
+        assertTrue(copyAvailable(1));
+        assertTrue(service.listActiveRentals(TestUsers.ADMIN).isEmpty());
     }
 
     @Test
     void rentalStaysActiveUntilEveryItemIsReturned() {
-        Rental rental = service.rent(1, 1, List.of(2, 4));
+        Rental rental = service.rent(TestUsers.ADMIN, 1, 1, List.of(2, 4));
 
-        service.returnItem(rental.items().get(0).id());
-        assertEquals(RentalStatus.ACTIVE, service.getRental(rental.id()).status());
+        service.returnItem(TestUsers.ADMIN, rental.items().get(0).id());
+        assertEquals(RentalStatus.ACTIVE, service.getRental(TestUsers.ADMIN, rental.id()).status());
 
-        service.returnItem(rental.items().get(1).id());
-        assertEquals(RentalStatus.COMPLETED, service.getRental(rental.id()).status());
+        service.returnItem(TestUsers.ADMIN, rental.items().get(1).id());
+        assertEquals(RentalStatus.COMPLETED, service.getRental(TestUsers.ADMIN, rental.id()).status());
     }
 
     @Test
     void rejectsReturningAnAlreadyReturnedItem() {
-        assertThrows(BusinessRuleException.class, () -> service.returnItem(2));
+        assertThrows(BusinessRuleException.class, () -> service.returnItem(TestUsers.ADMIN, 2));
     }
 
     @Test
     void rejectsReturningUnknownItem() {
-        assertThrows(NotFoundException.class, () -> service.returnItem(999));
+        assertThrows(NotFoundException.class, () -> service.returnItem(TestUsers.ADMIN, 999));
     }
 
     @Test
     void cancellingRentalRemovesOpenItemsAndFreesCopies() {
-        service.cancelRental(1);
+        service.cancelRental(TestUsers.ADMIN, 1);
 
-        Rental rental = service.getRental(1);
+        Rental rental = service.getRental(TestUsers.ADMIN, 1);
         assertEquals(RentalStatus.CANCELLED, rental.status());
         assertTrue(rental.items().isEmpty());
-        assertTrue(factory.copies().isAvailable(1));
+        assertTrue(copyAvailable(1));
     }
 
     @Test
     void rejectsCancellingNonActiveRental() {
-        assertThrows(BusinessRuleException.class, () -> service.cancelRental(2));
+        assertThrows(BusinessRuleException.class, () -> service.cancelRental(TestUsers.ADMIN, 2));
     }
 
     @Test
     void validatesCustomerWhenListingHistory() {
-        assertThrows(NotFoundException.class, () -> service.rentalHistory(999));
-        assertEquals(1, service.rentalHistory(1).size());
+        assertThrows(NotFoundException.class, () -> service.rentalHistory(TestUsers.ADMIN, 999));
+        assertEquals(1, service.rentalHistory(TestUsers.ADMIN, 1).size());
+    }
+
+    @Test
+    void userSeesOnlyOwnActiveRentals() {
+        assertEquals(1, service.listActiveRentals(TestUsers.user(1)).size());
+        assertTrue(service.listActiveRentals(TestUsers.user(2)).isEmpty());
+    }
+
+    @Test
+    void userCanRentOnlyForOwnCustomer() {
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.rent(TestUsers.user(1), 2, 2, List.of(2)));
+        Rental rental = service.rent(TestUsers.user(1), 1, 2, List.of(2));
+        assertEquals(1, rental.customer().id());
+    }
+
+    @Test
+    void userCannotTouchAnotherCustomersRentals() {
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.returnItem(TestUsers.user(2), 1));
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.cancelRental(TestUsers.user(2), 1));
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.getRental(TestUsers.user(2), 1));
+    }
+
+    @Test
+    void userHistoryIsLimitedToOwnCustomer() {
+        assertEquals(1, service.rentalHistory(TestUsers.user(1), 1).size());
+        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+                () -> service.rentalHistory(TestUsers.user(1), 2));
     }
 }
