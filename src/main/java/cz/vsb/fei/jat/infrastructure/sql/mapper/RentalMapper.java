@@ -14,10 +14,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * A rental row is repeated once per item, so the repository first collects a
- * builder per rental id and only builds the immutable Rental after the loop.
- */
+//Builds a rental from joined rows, one row per item
 public final class RentalMapper {
 
     private RentalMapper() {
@@ -31,11 +28,6 @@ public final class RentalMapper {
                 BranchMapper.map(rs, "rb_", identityMap),
                 rs.getObject("r_rental_date", LocalDate.class),
                 RentalStatus.fromDb(rs.getString("r_status")));
-    }
-
-    public static Rental map(ResultSet rs, List<RentalItem> items, IdentityMap identityMap)
-            throws SQLException {
-        return builder(rs, identityMap).build(items);
     }
 
     public static final class RentalBuilder {
@@ -63,10 +55,6 @@ public final class RentalMapper {
         }
 
         public Rental build() {
-            return build(items);
-        }
-
-        private Rental build(List<RentalItem> items) {
             return new Rental(id, customer, employee, branch, rentalDate, status, items);
         }
     }

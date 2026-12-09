@@ -50,7 +50,7 @@ public class BranchCsvRepository implements RentalBranchRepository {
         row.put("branch_id", String.valueOf(id));
         row.put("name", branch.name());
         row.put("address", branch.address());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(RentalBranch.class, id, branch.withId(id));
     }
 

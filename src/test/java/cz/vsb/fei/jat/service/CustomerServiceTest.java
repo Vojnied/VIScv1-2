@@ -1,8 +1,9 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.Customer;
-import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
 import cz.vsb.fei.jat.support.TestUsers;
@@ -62,7 +63,30 @@ class CustomerServiceTest {
 
     @Test
     void rejectsCustomerListForUserRole() {
-        assertThrows(cz.vsb.fei.jat.domain.AccessDeniedException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.listCustomers(TestUsers.user(1)));
+    }
+
+    @Test
+    void customerEditsOwnProfileAndAdminAnyProfile() {
+        service.updateCustomer(TestUsers.user(2),
+                new cz.vsb.fei.jat.domain.Customer(2, "Eva", "Novotna", "+420111222333"));
+        cz.vsb.fei.jat.domain.Customer saved = service.getCustomer(TestUsers.ADMIN, 2);
+        assertEquals("Novotna", saved.lastName());
+        assertEquals("+420111222333", saved.phone());
+
+        service.updateCustomer(TestUsers.ADMIN,
+                new cz.vsb.fei.jat.domain.Customer(3, "Petr", "Svoboda", null));
+        assertEquals(null, service.getCustomer(TestUsers.ADMIN, 3).phone());
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.updateCustomer(TestUsers.user(2),
+                        new cz.vsb.fei.jat.domain.Customer(1, "X", "Y", null)));
+        assertThrows(BusinessRuleException.class,
+                () -> service.updateCustomer(TestUsers.user(2),
+                        new cz.vsb.fei.jat.domain.Customer(2, " ", "Y", null)));
+        assertThrows(NotFoundException.class,
+                () -> service.updateCustomer(TestUsers.ADMIN,
+                        new cz.vsb.fei.jat.domain.Customer(99, "X", "Y", null)));
     }
 }

@@ -6,17 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
-/**
- * Loads config.properties from the working directory, with -Dkey=value system
- * property overrides. The DB password may also come from the DB_PASSWORD
- * environment variable. No credentials are hardcoded here.
- */
+//Application settings read from config.properties
 public final class AppConfig {
 
     public enum Storage {
         SQL,
         CSV,
-        /** Alias of CSV, the name used in the task description ("TextConn"). */
         TEXT
     }
 

@@ -14,4 +14,6 @@ public interface UserRepository {
     List<User> findAll();
 
     User insert(User user);
+
+    void updatePassword(int userId, String password);
 }

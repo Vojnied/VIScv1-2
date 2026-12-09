@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.ActorRepository;
 import cz.vsb.fei.jat.repository.CustomerRepository;
@@ -17,12 +17,7 @@ import cz.vsb.fei.jat.repository.UserRepository;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-/**
- * One SQL unit of work: every repository is built on the same JDBC connection
- * (autoCommit=false), so their writes are one atomic transaction. Units are
- * created by SqlUnitOfWorkFactory and must be used inside try-with-resources;
- * close() without commit rolls back and closes the connection.
- */
+//SQL unit of work: all repositories share one JDBC connection and one transaction
 public class SqlUnitOfWork implements UnitOfWork {
 
     private final SqlConnector connector;
@@ -57,10 +52,6 @@ public class SqlUnitOfWork implements UnitOfWork {
         this.users = new UserSqlRepository(jdbc, identityMap);
     }
 
-    /**
-     * Number of SELECT statements run in this unit; for tests that prove a
-     * cached findById does not query again.
-     */
     long queryCount() {
         return jdbc.queryCount();
     }
@@ -163,7 +154,6 @@ public class SqlUnitOfWork implements UnitOfWork {
             try {
                 connector.connection().rollback();
             } catch (SQLException ignored) {
-                // the close itself is the important part
             }
         }
         connector.close();

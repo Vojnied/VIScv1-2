@@ -1,8 +1,8 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
 import cz.vsb.fei.jat.domain.Employee;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.RentalBranch;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.EmployeeRepository;
 
@@ -55,7 +55,7 @@ public class EmployeeCsvRepository implements EmployeeRepository {
         row.put("branch_id", String.valueOf(employee.branch().id()));
         row.put("first_name", employee.firstName());
         row.put("last_name", employee.lastName());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(Employee.class, id, employee.withId(id));
     }
 

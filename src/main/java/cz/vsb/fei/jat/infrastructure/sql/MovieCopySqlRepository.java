@@ -1,6 +1,9 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.domain.MovieCopy;
+import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.CopyMapper;
 import cz.vsb.fei.jat.repository.MovieCopyRepository;
@@ -82,5 +85,22 @@ public class MovieCopySqlRepository implements MovieCopyRepository {
                         + "WHERE mc.copy_id = ? AND mc.copy_condition = N'Good' AND " + NO_OPEN_ITEM,
                 new Object[]{copyId}, rs -> rs.getInt("available_count"));
         return !counts.isEmpty() && counts.get(0) > 0;
+    }
+
+    @Override
+    public void update(MovieCopy copy) {
+        int rows = jdbc.update("UPDATE dbo.MovieCopy SET branch_id = ?, copy_condition = ? "
+                        + "WHERE copy_id = ?",
+                new Object[]{copy.branch().id(), copy.condition().dbValue(), copy.id()});
+        if (rows == 0) {
+            throw new NotFoundException("Copy " + copy.id() + " does not exist");
+        }
+        identityMap.remove(MovieCopy.class, copy.id());
+        forgetCachedRentals();
+    }
+
+    private void forgetCachedRentals() {
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }

@@ -4,8 +4,10 @@ import cz.vsb.fei.jat.domain.CopyCondition;
 import cz.vsb.fei.jat.domain.Format;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
-import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalBranch;
+import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.MovieCopyRepository;
 
@@ -21,7 +23,7 @@ import java.util.Set;
 public class MovieCopyCsvRepository implements MovieCopyRepository {
 
     private static final String TABLE = "MovieCopy";
-    private static final String ITEM = "RentalItem";
+    private static final String ITEM_TABLE = "RentalItem";
 
     private final TextUnitOfWork unit;
     private final IdentityMap identityMap;
@@ -40,7 +42,7 @@ public class MovieCopyCsvRepository implements MovieCopyRepository {
         return unit.loader().rows(TABLE).stream()
                 .filter(row -> CsvLoader.integer(row, "copy_id") == id)
                 .findFirst()
-                .map(row -> map(row, moviesById(), branchesById()));
+                .map(row -> mapCopy(row, moviesById(), branchesById()));
     }
 
     @Override
@@ -49,7 +51,7 @@ public class MovieCopyCsvRepository implements MovieCopyRepository {
         Map<Integer, RentalBranch> branchesById = branchesById();
         List<MovieCopy> copies = new ArrayList<>();
         for (Map<String, String> row : unit.loader().rows(TABLE)) {
-            copies.add(map(row, moviesById, branchesById));
+            copies.add(mapCopy(row, moviesById, branchesById));
         }
         return copies;
     }
@@ -63,7 +65,7 @@ public class MovieCopyCsvRepository implements MovieCopyRepository {
         row.put("branch_id", String.valueOf(copy.branch().id()));
         row.put("format", copy.format().dbValue());
         row.put("copy_condition", copy.condition().dbValue());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(MovieCopy.class, id, copy.withId(id));
     }
 
@@ -100,8 +102,8 @@ public class MovieCopyCsvRepository implements MovieCopyRepository {
                 && !openCopyIds().contains(copyId);
     }
 
-    private MovieCopy map(Map<String, String> row, Map<Integer, Movie> moviesById,
-                          Map<Integer, RentalBranch> branchesById) {
+    private MovieCopy mapCopy(Map<String, String> row, Map<Integer, Movie> moviesById,
+                              Map<Integer, RentalBranch> branchesById) {
         int id = CsvLoader.integer(row, "copy_id");
         MovieCopy known = identityMap.get(MovieCopy.class, id);
         if (known != null) {
@@ -143,11 +145,30 @@ public class MovieCopyCsvRepository implements MovieCopyRepository {
 
     private Set<Integer> openCopyIds() {
         Set<Integer> result = new HashSet<>();
-        for (Map<String, String> row : unit.loader().rows(ITEM)) {
+        for (Map<String, String> row : unit.loader().rows(ITEM_TABLE)) {
             if (CsvLoader.date(row, "return_date") == null) {
                 result.add(CsvLoader.integer(row, "copy_id"));
             }
         }
         return result;
+    }
+
+    @Override
+    public void update(MovieCopy copy) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(candidate -> CsvLoader.integer(candidate, "copy_id") == copy.id())
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Copy " + copy.id() + " does not exist"));
+        row.put("branch_id", String.valueOf(copy.branch().id()));
+        row.put("copy_condition", copy.condition().dbValue());
+        unit.stageReplace(TABLE, rows);
+        identityMap.remove(MovieCopy.class, copy.id());
+        forgetCachedRentals();
+    }
+
+    private void forgetCachedRentals() {
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }

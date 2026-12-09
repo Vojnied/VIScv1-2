@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
+//Opens the CSV tables and converts column values
 public final class CsvLoader {
 
     private final Path directory;

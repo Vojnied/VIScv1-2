@@ -1,7 +1,7 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.config.AppConfig;
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
@@ -9,10 +9,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
-/**
- * Opens the JDBC connection for each unit: one connection, autoCommit off.
- * The unit passes it to all of its repositories and closes it on close().
- */
+//Opens a JDBC connection with auto-commit off for each unit of work
 public class SqlUnitOfWorkFactory implements UnitOfWorkFactory {
 
     private final String url;
@@ -48,7 +45,6 @@ public class SqlUnitOfWorkFactory implements UnitOfWorkFactory {
         try {
             connection.close();
         } catch (SQLException ignored) {
-            // nothing useful to do
         }
     }
 }

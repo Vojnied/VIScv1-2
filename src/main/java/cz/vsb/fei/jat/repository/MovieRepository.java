@@ -12,20 +12,19 @@ public interface MovieRepository {
 
     List<Movie> findAll();
 
-    /**
-     * Inserts exactly one movie row.
-     */
     Movie insert(Movie movie);
 
     Optional<MovieDetail> findDetail(int id);
 
-    /**
-     * Adds exactly one movie-actor link row.
-     */
     void addActor(int movieId, int actorId);
 
-    /**
-     * Adds exactly one movie-genre link row.
-     */
     void addGenre(int movieId, int genreId);
+
+    void update(Movie movie);
+
+    void delete(int movieId);
+
+    void removeActors(int movieId);
+
+    void removeGenres(int movieId);
 }

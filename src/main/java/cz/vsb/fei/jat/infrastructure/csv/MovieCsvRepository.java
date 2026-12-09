@@ -3,12 +3,16 @@ package cz.vsb.fei.jat.infrastructure.csv;
 import cz.vsb.fei.jat.domain.Actor;
 import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
+import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
-import cz.vsb.fei.jat.domain.NotFoundException;
+import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.MovieRepository;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,37 +52,33 @@ public class MovieCsvRepository implements MovieRepository {
         return movies;
     }
 
-    /**
-     * Inserts exactly one movie row; cast/genres are added afterwards with
-     * addActor/addGenre.
-     */
     @Override
     public Movie insert(Movie movie) {
         int id = unit.nextId(TABLE, "movie_id");
-        Map<String, String> row = new java.util.LinkedHashMap<>();
+        Map<String, String> row = new LinkedHashMap<>();
         row.put("movie_id", String.valueOf(id));
         row.put("title", movie.title());
         row.put("release_year", movie.releaseYear() == null ? "" : movie.releaseYear().toString());
         row.put("duration_minutes",
                 movie.durationMinutes() == null ? "" : movie.durationMinutes().toString());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(Movie.class, id, movie.withId(id));
     }
 
     @Override
     public void addActor(int movieId, int actorId) {
-        Map<String, String> row = new java.util.LinkedHashMap<>();
+        Map<String, String> row = new LinkedHashMap<>();
         row.put("movie_id", String.valueOf(movieId));
         row.put("actor_id", String.valueOf(actorId));
-        unit.stage(MOVIE_ACTOR, row);
+        unit.stageAppend(MOVIE_ACTOR, row);
     }
 
     @Override
     public void addGenre(int movieId, int genreId) {
-        Map<String, String> row = new java.util.LinkedHashMap<>();
+        Map<String, String> row = new LinkedHashMap<>();
         row.put("movie_id", String.valueOf(movieId));
         row.put("genre_id", String.valueOf(genreId));
-        unit.stage(MOVIE_GENRE, row);
+        unit.stageAppend(MOVIE_GENRE, row);
     }
 
     @Override
@@ -123,5 +123,54 @@ public class MovieCsvRepository implements MovieRepository {
             }
         }
         return ids;
+    }
+
+    @Override
+    public void update(Movie movie) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(r -> CsvLoader.integer(r, "movie_id") == movie.id())
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("Movie " + movie.id() + " does not exist"));
+        row.put("title", movie.title());
+        row.put("release_year", movie.releaseYear() == null ? "" : movie.releaseYear().toString());
+        row.put("duration_minutes",
+                movie.durationMinutes() == null ? "" : movie.durationMinutes().toString());
+        unit.stageReplace(TABLE, rows);
+        forgetCachedMovie(movie.id());
+    }
+
+    @Override
+    public void delete(int movieId) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        if (!rows.removeIf(r -> CsvLoader.integer(r, "movie_id") == movieId)) {
+            throw new NotFoundException("Movie " + movieId + " does not exist");
+        }
+        unit.stageReplace(TABLE, rows);
+        forgetCachedMovie(movieId);
+    }
+
+    @Override
+    public void removeActors(int movieId) {
+        removeLinks(MOVIE_ACTOR, movieId);
+    }
+
+    @Override
+    public void removeGenres(int movieId) {
+        removeLinks(MOVIE_GENRE, movieId);
+    }
+
+    private void removeLinks(String table, int movieId) {
+        List<Map<String, String>> rows = unit.rowsForWrite(table);
+        rows.removeIf(r -> CsvLoader.integer(r, "movie_id") == movieId);
+        unit.stageReplace(table, rows);
+    }
+
+    //Forgets the movie and the cached records that contain it
+    private void forgetCachedMovie(int movieId) {
+        identityMap.remove(Movie.class, movieId);
+        identityMap.removeAll(MovieCopy.class);
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }

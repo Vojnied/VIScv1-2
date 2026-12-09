@@ -1,10 +1,10 @@
 package cz.vsb.fei.jat.service;
 
-import cz.vsb.fei.jat.domain.AuthenticationException;
-import cz.vsb.fei.jat.domain.BusinessRuleException;
 import cz.vsb.fei.jat.domain.Customer;
 import cz.vsb.fei.jat.domain.User;
 import cz.vsb.fei.jat.domain.UserRole;
+import cz.vsb.fei.jat.domain.exception.AuthenticationException;
+import cz.vsb.fei.jat.domain.exception.BusinessRuleException;
 import cz.vsb.fei.jat.repository.UnitOfWork;
 import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 import cz.vsb.fei.jat.support.CsvFixture;
@@ -56,7 +56,7 @@ class AuthServiceTest {
         User user = service.register("NewUser", "secret", "New", "Customer",
                 "+420123456789");
 
-        assertEquals(3, user.id());
+        assertEquals(11, user.id());
         assertEquals("newuser", user.username());
         assertEquals(UserRole.USER, user.role());
         assertNotNull(user.customerId());
@@ -65,7 +65,7 @@ class AuthServiceTest {
             Customer customer = unit.customers().findById(user.customerId()).orElseThrow();
             assertEquals("New", customer.firstName());
             assertEquals("Customer", customer.lastName());
-            assertEquals(3, unit.users().findAll().size());
+            assertEquals(11, unit.users().findAll().size());
         }
 
         User logged = service.login("newuser", "secret");
@@ -88,5 +88,30 @@ class AuthServiceTest {
                 () -> service.register("new", "secret", " ", "B", null));
         assertThrows(BusinessRuleException.class,
                 () -> service.register("new", "secret", "A", "", null));
+    }
+
+    @Test
+    void changesPasswordAfterCheckingTheCurrentOne() {
+        User user = service.login("user2", "user");
+
+        assertThrows(AuthenticationException.class,
+                () -> service.changePassword(user, "wrong", "secret"));
+        assertThrows(BusinessRuleException.class,
+                () -> service.changePassword(user, "user", "user"));
+        assertThrows(BusinessRuleException.class,
+                () -> service.changePassword(user, "user", " "));
+
+        User changed = service.changePassword(user, "user", "secret");
+        assertEquals("secret", changed.password());
+        assertEquals(user.id(), service.login("user2", "secret").id());
+        assertThrows(AuthenticationException.class, () -> service.login("user2", "user"));
+    }
+
+    @Test
+    void seededAccountsExistForEveryCustomerAndEmployee() {
+        for (int id = 1; id <= 4; id++) {
+            assertEquals(id, service.login("user" + id, "user").customerId());
+            assertEquals(id, service.login("admin" + id, "admin").employeeId());
+        }
     }
 }

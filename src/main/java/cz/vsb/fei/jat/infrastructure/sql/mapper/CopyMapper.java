@@ -8,10 +8,7 @@ import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/**
- * MovieCopy columns use the given prefix; the nested movie uses
- * prefix + "movie_" and the nested branch prefix + "branch_".
- */
+//Maps the copy columns with the given prefix to a MovieCopy
 public final class CopyMapper {
 
     private CopyMapper() {

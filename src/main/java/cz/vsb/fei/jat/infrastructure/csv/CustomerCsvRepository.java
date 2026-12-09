@@ -1,6 +1,9 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
 import cz.vsb.fei.jat.domain.Customer;
+import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.repository.CustomerRepository;
 
@@ -51,7 +54,7 @@ public class CustomerCsvRepository implements CustomerRepository {
         row.put("first_name", customer.firstName());
         row.put("last_name", customer.lastName());
         row.put("phone", customer.phone());
-        unit.stage(TABLE, row);
+        unit.stageAppend(TABLE, row);
         return identityMap.register(Customer.class, id, customer.withId(id));
     }
 
@@ -66,5 +69,26 @@ public class CustomerCsvRepository implements CustomerRepository {
                 CsvLoader.required(row, "first_name"),
                 CsvLoader.required(row, "last_name"),
                 CsvLoader.text(row, "phone")));
+    }
+
+    @Override
+    public void update(Customer customer) {
+        List<Map<String, String>> rows = unit.rowsForWrite(TABLE);
+        Map<String, String> row = rows.stream()
+                .filter(r -> CsvLoader.integer(r, "customer_id") == customer.id())
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException(
+                        "Customer " + customer.id() + " does not exist"));
+        row.put("first_name", customer.firstName());
+        row.put("last_name", customer.lastName());
+        row.put("phone", customer.phone());
+        unit.stageReplace(TABLE, rows);
+        identityMap.remove(Customer.class, customer.id());
+        forgetCachedRentals();
+    }
+
+    private void forgetCachedRentals() {
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }

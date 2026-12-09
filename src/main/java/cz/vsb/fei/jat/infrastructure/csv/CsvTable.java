@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.csv;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,10 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * One CSV file with a header row, ';' separated. Values containing the
- * separator, quotes or line breaks are quoted; a doubled quote escapes a quote.
- */
+//One CSV file with a header row and ';' as the separator
 public final class CsvTable {
 
     private static final char SEPARATOR = ';';
@@ -46,14 +43,14 @@ public final class CsvTable {
         List<String> columns = records.get(0);
         header = new ArrayList<>(columns);
         List<Map<String, String>> rows = new ArrayList<>();
-        for (int r = 1; r < records.size(); r++) {
-            List<String> values = records.get(r);
+        for (int rowIndex = 1; rowIndex < records.size(); rowIndex++) {
+            List<String> values = records.get(rowIndex);
             if (values.size() == 1 && values.get(0).isEmpty()) {
                 continue;
             }
             Map<String, String> row = new LinkedHashMap<>();
-            for (int c = 0; c < columns.size(); c++) {
-                row.put(columns.get(c), c < values.size() ? values.get(c) : "");
+            for (int column = 0; column < columns.size(); column++) {
+                row.put(columns.get(column), column < values.size() ? values.get(column) : "");
             }
             rows.add(row);
         }
@@ -71,7 +68,7 @@ public final class CsvTable {
                 content.append('\n');
             }
         }
-        content.append(serializeLine(header(), row)).append('\n');
+        content.append(dataLine(header(), row)).append('\n');
         appendText(content.toString());
     }
 
@@ -80,7 +77,7 @@ public final class CsvTable {
         StringBuilder content = new StringBuilder();
         content.append(headerLine(columns)).append('\n');
         for (Map<String, String> row : rows) {
-            content.append(serializeLine(columns, row)).append('\n');
+            content.append(dataLine(columns, row)).append('\n');
         }
         this.header = columns;
         try {
@@ -90,22 +87,6 @@ public final class CsvTable {
         } catch (IOException e) {
             throw new DataAccessException("Cannot write CSV file: " + file, e);
         }
-    }
-
-    public int nextId(String idColumn) {
-        int max = 0;
-        for (Map<String, String> row : readAll()) {
-            String raw = row.get(idColumn);
-            if (raw != null && !raw.isBlank()) {
-                try {
-                    max = Math.max(max, Integer.parseInt(raw.trim()));
-                } catch (NumberFormatException e) {
-                    throw new DataAccessException(
-                            "Invalid id in " + file + ", column " + idColumn + ": " + raw, e);
-                }
-            }
-        }
-        return max + 1;
     }
 
     private String readText() {
@@ -140,7 +121,7 @@ public final class CsvTable {
         return line.toString();
     }
 
-    private static String serializeLine(List<String> columns, Map<String, String> row) {
+    private static String dataLine(List<String> columns, Map<String, String> row) {
         StringBuilder line = new StringBuilder();
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) {

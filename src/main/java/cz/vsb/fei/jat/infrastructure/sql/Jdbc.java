@@ -1,6 +1,6 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
-import cz.vsb.fei.jat.domain.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -11,13 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Minimal JdbcTemplate-style helper. One instance is bound to the one
- * connection shared by all repositories of a unit of work; the unit controls
- * the transaction and closes the connection, so this class never opens or
- * closes connections on its own. Lives in infrastructure.sql on purpose:
- * java.sql must not leak into the other packages.
- */
+//Small helper that runs SQL statements on the connection of a unit of work
 public class Jdbc {
 
     private final Connection connection;
@@ -27,15 +21,11 @@ public class Jdbc {
         this.connection = connection;
     }
 
-    /**
-     * Number of SELECT statements executed by this unit's Jdbc, used by tests
-     * to prove that a cached findById does not query again. Writes are not
-     * counted.
-     */
     long queryCount() {
         return queryCount;
     }
 
+    //Maps the current row of a result set to an object
     @FunctionalInterface
     public interface RowMapper<T> {
         T map(ResultSet rs) throws SQLException;
@@ -53,7 +43,7 @@ public class Jdbc {
                 return result;
             }
         } catch (SQLException e) {
-            throw translate(e);
+            throw toDataAccessException(e);
         }
     }
 
@@ -62,10 +52,11 @@ public class Jdbc {
             bind(ps, params);
             return ps.executeUpdate();
         } catch (SQLException e) {
-            throw translate(e);
+            throw toDataAccessException(e);
         }
     }
 
+    //Runs an INSERT and returns the generated id
     public int insertReturningKey(String sql, Object[] params) {
         try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, params);
@@ -77,7 +68,7 @@ public class Jdbc {
             }
             throw new DataAccessException("Insert did not return a generated id");
         } catch (SQLException e) {
-            throw translate(e);
+            throw toDataAccessException(e);
         }
     }
 
@@ -92,7 +83,7 @@ public class Jdbc {
         }
     }
 
-    private static DataAccessException translate(SQLException e) {
+    private static DataAccessException toDataAccessException(SQLException e) {
         int code = e.getErrorCode();
         if (code == 2601 || code == 2627) {
             return new DataAccessException(

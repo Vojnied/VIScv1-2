@@ -1,19 +1,19 @@
 package cz.vsb.fei.jat.presentation.console;
 
-import cz.vsb.fei.jat.domain.AccessDeniedException;
 import cz.vsb.fei.jat.domain.Actor;
-import cz.vsb.fei.jat.domain.AuthenticationException;
 import cz.vsb.fei.jat.domain.Customer;
-import cz.vsb.fei.jat.domain.DataAccessException;
 import cz.vsb.fei.jat.domain.Employee;
 import cz.vsb.fei.jat.domain.Genre;
 import cz.vsb.fei.jat.domain.Movie;
 import cz.vsb.fei.jat.domain.MovieCopy;
 import cz.vsb.fei.jat.domain.MovieDetail;
-import cz.vsb.fei.jat.domain.NotFoundException;
 import cz.vsb.fei.jat.domain.Rental;
 import cz.vsb.fei.jat.domain.RentalItem;
 import cz.vsb.fei.jat.domain.User;
+import cz.vsb.fei.jat.domain.exception.AccessDeniedException;
+import cz.vsb.fei.jat.domain.exception.AuthenticationException;
+import cz.vsb.fei.jat.domain.exception.DataAccessException;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.service.AuthService;
 import cz.vsb.fei.jat.service.CatalogService;
 import cz.vsb.fei.jat.service.CustomerService;
@@ -26,13 +26,14 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.stream.Collectors;
 
+//Text menu version of the application
 public class ConsoleApp {
 
     private final String storageLabel;
-    private final AuthService auth;
-    private final CatalogService catalog;
-    private final CustomerService customers;
-    private final RentalService rentals;
+    private final AuthService authService;
+    private final CatalogService catalogService;
+    private final CustomerService customerService;
+    private final RentalService rentalService;
     private final Scanner in;
     private final PrintStream out;
 
@@ -40,14 +41,14 @@ public class ConsoleApp {
     private boolean running = true;
     private boolean sessionActive;
 
-    public ConsoleApp(String storageLabel, AuthService auth,
-                      CatalogService catalog, CustomerService customers,
-                      RentalService rentals, Scanner in, PrintStream out) {
+    public ConsoleApp(String storageLabel, AuthService authService,
+                      CatalogService catalogService, CustomerService customerService,
+                      RentalService rentalService, Scanner in, PrintStream out) {
         this.storageLabel = storageLabel;
-        this.auth = auth;
-        this.catalog = catalog;
-        this.customers = customers;
-        this.rentals = rentals;
+        this.authService = authService;
+        this.catalogService = catalogService;
+        this.customerService = customerService;
+        this.rentalService = rentalService;
         this.in = in;
         this.out = out;
     }
@@ -74,7 +75,7 @@ public class ConsoleApp {
                     continue;
                 }
                 try {
-                    handle(choice.trim());
+                    handleChoice(choice.trim());
                 } catch (AuthenticationException | AccessDeniedException
                          | NotFoundException | DataAccessException e) {
                     out.println("Error: " + e.getMessage());
@@ -87,10 +88,6 @@ public class ConsoleApp {
         out.println("Bye.");
     }
 
-    /**
-     * Returns the signed-in user, or null when the application should exit.
-     * Registration signs the new USER in immediately.
-     */
     private User loginMenu() {
         while (running) {
             out.println();
@@ -140,7 +137,7 @@ public class ConsoleApp {
         if (password == null) {
             return null;
         }
-        return auth.login(username, password);
+        return authService.login(username, password);
     }
 
     private User registerAccount() {
@@ -161,7 +158,7 @@ public class ConsoleApp {
             return null;
         }
         String phone = readLine("Phone (optional): ");
-        User user = auth.register(username, password, firstName, lastName, phone);
+        User user = authService.register(username, password, firstName, lastName, phone);
         out.println("Account '" + user.username() + "' registered (customer #"
                 + user.customerId() + ").");
         return user;
@@ -193,7 +190,7 @@ public class ConsoleApp {
         out.println("0) Exit");
     }
 
-    private void handle(String choice) {
+    private void handleChoice(String choice) {
         if (choice.equalsIgnoreCase("L")) {
             sessionActive = false;
             out.println("Signed out.");
@@ -216,10 +213,10 @@ public class ConsoleApp {
             case "2" -> showMovieDetail();
             case "3" -> listCustomers();
             case "4" -> registerCustomer();
-            case "5" -> rent();
+            case "5" -> rentForCustomer();
             case "6" -> returnItem();
             case "7" -> cancelRental();
-            case "8" -> showRentals(rentals.listActiveRentals(currentUser),
+            case "8" -> showRentals(rentalService.listActiveRentals(currentUser),
                     "Active rentals");
             case "9" -> customerHistory();
             default -> out.println("Unknown choice: " + choice);
@@ -233,7 +230,7 @@ public class ConsoleApp {
             case "3" -> rentForSelf();
             case "4" -> returnItem();
             case "5" -> cancelRental();
-            case "6" -> showRentals(rentals.listActiveRentals(currentUser),
+            case "6" -> showRentals(rentalService.listActiveRentals(currentUser),
                     "My active rentals");
             case "7" -> myHistory();
             default -> out.println("Unknown choice: " + choice);
@@ -241,14 +238,14 @@ public class ConsoleApp {
     }
 
     private void listMovies() {
-        List<Movie> movies = catalog.listMovies();
+        List<Movie> movies = catalogService.listMovies();
         if (movies.isEmpty()) {
             out.println("No movies in the catalog.");
             return;
         }
         out.println("Movies:");
         for (Movie movie : movies) {
-            int available = catalog.listAvailableCopies(movie.id()).size();
+            int available = catalogService.listAvailableCopies(movie.id()).size();
             out.printf("  #%d %s (%s, %s min) - %d available%n",
                     movie.id(),
                     movie.title(),
@@ -263,7 +260,7 @@ public class ConsoleApp {
         if (movieId == null) {
             return;
         }
-        MovieDetail detail = catalog.getMovieDetail(movieId);
+        MovieDetail detail = catalogService.getMovieDetail(movieId);
         Movie movie = detail.movie();
         out.printf("#%d %s (%s, %s min)%n",
                 movie.id(),
@@ -272,14 +269,14 @@ public class ConsoleApp {
                 movie.durationMinutes() == null ? "?" : movie.durationMinutes());
         out.println("  Genres: " + joinGenres(detail.genres()));
         out.println("  Actors: " + joinActors(detail.actors()));
-        List<MovieCopy> copies = catalog.listCopies(movieId);
+        List<MovieCopy> copies = catalogService.listCopies(movieId);
         if (copies.isEmpty()) {
             out.println("  No copies.");
             return;
         }
         out.println("  Copies:");
         for (MovieCopy copy : copies) {
-            boolean available = catalog.isCopyAvailable(copy.id());
+            boolean available = catalogService.isCopyAvailable(copy.id());
             out.printf("    #%d %s at %s, %s (%s)%n",
                     copy.id(),
                     copy.format().dbValue(),
@@ -290,13 +287,13 @@ public class ConsoleApp {
     }
 
     private void listCustomers() {
-        List<Customer> all = customers.listCustomers(currentUser);
-        if (all.isEmpty()) {
+        List<Customer> customerList = customerService.listCustomers(currentUser);
+        if (customerList.isEmpty()) {
             out.println("No customers.");
             return;
         }
         out.println("Customers:");
-        for (Customer customer : all) {
+        for (Customer customer : customerList) {
             out.printf("  #%d %s %s, phone: %s%n",
                     customer.id(),
                     customer.firstName(),
@@ -315,7 +312,7 @@ public class ConsoleApp {
             return;
         }
         String phone = readLine("Phone (optional): ");
-        Customer saved = customers.registerCustomer(currentUser,
+        Customer saved = customerService.registerCustomer(currentUser,
                 new Customer(0, firstName, lastName,
                         phone == null || phone.isBlank() ? null : phone));
         out.println("Registered customer #" + saved.id() + ".");
@@ -327,7 +324,7 @@ public class ConsoleApp {
         }
     }
 
-    private void rent() {
+    private void rentForCustomer() {
         listCustomers();
         Integer customerId = readInt("Customer id: ");
         if (customerId == null) {
@@ -367,7 +364,7 @@ public class ConsoleApp {
                 }
             }
         }
-        Rental rental = rentals.rent(currentUser, customerId, employeeId, copyIds);
+        Rental rental = rentalService.rent(currentUser, customerId, employeeId, copyIds);
         out.println("Rental #" + rental.id() + " created.");
         printRental(rental, LocalDate.now());
     }
@@ -387,22 +384,22 @@ public class ConsoleApp {
     }
 
     private void returnItem() {
-        showRentals(rentals.listActiveRentals(currentUser), "Active rentals");
+        showRentals(rentalService.listActiveRentals(currentUser), "Active rentals");
         Integer itemId = readInt("Rental item id to return: ");
         if (itemId == null) {
             return;
         }
-        RentalItem returned = rentals.returnItem(currentUser, itemId);
+        RentalItem returned = rentalService.returnItem(currentUser, itemId);
         out.println("Item #" + returned.id() + " returned on " + returned.returnDate() + ".");
     }
 
     private void cancelRental() {
-        showRentals(rentals.listActiveRentals(currentUser), "Active rentals");
+        showRentals(rentalService.listActiveRentals(currentUser), "Active rentals");
         Integer rentalId = readInt("Rental id to cancel: ");
         if (rentalId == null) {
             return;
         }
-        rentals.cancelRental(currentUser, rentalId);
+        rentalService.cancelRental(currentUser, rentalId);
         out.println("Rental #" + rentalId + " cancelled; its open copies are free again.");
     }
 
@@ -411,8 +408,8 @@ public class ConsoleApp {
         if (customerId == null) {
             return;
         }
-        Customer customer = customers.getCustomer(currentUser, customerId);
-        showRentals(rentals.rentalHistory(currentUser, customerId),
+        Customer customer = customerService.getCustomer(currentUser, customerId);
+        showRentals(rentalService.rentalHistory(currentUser, customerId),
                 "Rentals of " + customer.firstName() + " " + customer.lastName());
     }
 
@@ -422,8 +419,8 @@ public class ConsoleApp {
             return;
         }
         int customerId = currentUser.customerId();
-        Customer customer = customers.getCustomer(currentUser, customerId);
-        showRentals(rentals.rentalHistory(currentUser, customerId),
+        Customer customer = customerService.getCustomer(currentUser, customerId);
+        showRentals(rentalService.rentalHistory(currentUser, customerId),
                 "My rentals (" + customer.firstName() + " " + customer.lastName() + ")");
     }
 
@@ -467,9 +464,9 @@ public class ConsoleApp {
     }
 
     private void printEmployees() {
-        List<Employee> all = rentals.listEmployees();
+        List<Employee> employees = rentalService.listEmployees();
         out.println("Employees:");
-        for (Employee employee : all) {
+        for (Employee employee : employees) {
             out.printf("  #%d %s %s (%s)%n",
                     employee.id(),
                     employee.firstName(),
@@ -481,8 +478,8 @@ public class ConsoleApp {
     private void showCopyOverview() {
         out.println("Copies:");
         boolean any = false;
-        for (Movie movie : catalog.listMovies()) {
-            for (MovieCopy copy : catalog.listCopies(movie.id())) {
+        for (Movie movie : catalogService.listMovies()) {
+            for (MovieCopy copy : catalogService.listCopies(movie.id())) {
                 any = true;
                 out.printf("  #%d %s [%s, %s], %s (%s)%n",
                         copy.id(),
@@ -490,7 +487,7 @@ public class ConsoleApp {
                         copy.format().dbValue(),
                         copy.branch().name(),
                         copy.condition().dbValue(),
-                        catalog.isCopyAvailable(copy.id())
+                        catalogService.isCopyAvailable(copy.id())
                                 ? "available"
                                 : "not available");
             }

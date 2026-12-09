@@ -22,11 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-/**
- * Optional read-only check against a real SQL Server. Run with
- * -Dsql.test=true. Asserts the shape of the joined reads instead of exact
- * seed rows, so it works with any populated MovieRental database.
- */
+//Runs only with -Dsql.test=true against a real SQL Server
 class SqlIntegrationTest {
 
     @BeforeAll

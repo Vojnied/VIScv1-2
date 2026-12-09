@@ -12,4 +12,6 @@ public interface CustomerRepository {
     List<Customer> findAll();
 
     Customer insert(Customer customer);
+
+    void update(Customer customer);
 }

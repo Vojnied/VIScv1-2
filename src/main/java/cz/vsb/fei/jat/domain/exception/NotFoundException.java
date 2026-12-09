@@ -1,8 +1,5 @@
-package cz.vsb.fei.jat.domain;
+package cz.vsb.fei.jat.domain.exception;
 
-/**
- * A requested entity does not exist.
- */
 public class NotFoundException extends RuntimeException {
 
     public NotFoundException(String message) {

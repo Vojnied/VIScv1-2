@@ -6,10 +6,6 @@ import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/**
- * Employee columns use the given prefix; the nested branch uses
- * prefix + "branch_".
- */
 public final class EmployeeMapper {
 
     private EmployeeMapper() {

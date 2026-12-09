@@ -7,10 +7,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 
-/**
- * RentalItem columns use the given prefix; the nested copy uses
- * prefix + "copy_".
- */
 public final class RentalItemMapper {
 
     private RentalItemMapper() {

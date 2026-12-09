@@ -1,6 +1,9 @@
 package cz.vsb.fei.jat.infrastructure.sql;
 
 import cz.vsb.fei.jat.domain.Customer;
+import cz.vsb.fei.jat.domain.Rental;
+import cz.vsb.fei.jat.domain.RentalItem;
+import cz.vsb.fei.jat.domain.exception.NotFoundException;
 import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import cz.vsb.fei.jat.infrastructure.sql.mapper.CustomerMapper;
 import cz.vsb.fei.jat.repository.CustomerRepository;
@@ -46,5 +49,24 @@ public class CustomerSqlRepository implements CustomerRepository {
                 "INSERT INTO dbo.Customer (first_name, last_name, phone) VALUES (?, ?, ?)",
                 new Object[]{customer.firstName(), customer.lastName(), customer.phone()});
         return identityMap.register(Customer.class, id, customer.withId(id));
+    }
+
+    @Override
+    public void update(Customer customer) {
+        int rows = jdbc.update("UPDATE dbo.Customer SET first_name = ?, last_name = ?, phone = ? "
+                        + "WHERE customer_id = ?",
+                new Object[]{customer.firstName(), customer.lastName(), customer.phone(),
+                        customer.id()});
+        if (rows == 0) {
+            throw new NotFoundException(
+                    "Customer " + customer.id() + " does not exist");
+        }
+        identityMap.remove(Customer.class, customer.id());
+        forgetCachedRentals();
+    }
+
+    private void forgetCachedRentals() {
+        identityMap.removeAll(Rental.class);
+        identityMap.removeAll(RentalItem.class);
     }
 }
