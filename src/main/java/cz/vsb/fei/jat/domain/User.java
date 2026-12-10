@@ -1,6 +1,5 @@
 package cz.vsb.fei.jat.domain;
 
-//Login account; USER is linked to a customer, ADMIN may be linked to an employee
 public record User(int id, String username, String password, UserRole role,
                    Integer customerId, Integer employeeId) {
 

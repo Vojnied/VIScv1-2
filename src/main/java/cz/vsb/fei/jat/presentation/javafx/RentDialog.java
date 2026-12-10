@@ -38,7 +38,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-//Form for creating a new rental
 class RentDialog extends Dialog<Rental> {
 
     private final RentalService rentalService;

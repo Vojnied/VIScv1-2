@@ -12,7 +12,6 @@ import cz.vsb.fei.jat.service.ReportService;
 
 import javafx.application.Application;
 
-//JavaFX entry point: builds the services and opens the window
 public final class FxApp {
 
     private FxApp() {

@@ -31,7 +31,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-//Customer list and registration for administrators
 class CustomersView implements View {
 
     private final CustomerService customerService;

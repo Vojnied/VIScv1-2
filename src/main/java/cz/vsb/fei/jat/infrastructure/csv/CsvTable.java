@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-//One CSV file with a header row and ';' as the separator
 public final class CsvTable {
 
     private static final char SEPARATOR = ';';

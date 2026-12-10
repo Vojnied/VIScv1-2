@@ -24,7 +24,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-//Form for adding or editing a copy
 class CopyDialog extends Dialog<MovieCopy> {
 
     CopyDialog(CatalogService catalogService, User actor, List<RentalBranch> branches, Movie movie,

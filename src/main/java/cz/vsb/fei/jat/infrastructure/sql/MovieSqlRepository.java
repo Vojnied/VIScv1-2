@@ -27,7 +27,6 @@ public class MovieSqlRepository implements MovieRepository {
                     + "m.release_year AS m_release_year, m.duration_minutes AS m_duration_minutes "
                     + "FROM dbo.Movie m";
 
-    //Movie with its cast and genres in one query
     private static final String DETAIL_SELECT =
             "SELECT m.movie_id AS m_id, m.title AS m_title, "
                     + "m.release_year AS m_release_year, m.duration_minutes AS m_duration_minutes, "
@@ -140,7 +139,6 @@ public class MovieSqlRepository implements MovieRepository {
         jdbc.update("DELETE FROM dbo.MovieGenre WHERE movie_id = ?", new Object[]{movieId});
     }
 
-    //Forgets the movie and the cached records that contain it
     private void forgetCachedMovie(int movieId) {
         identityMap.remove(Movie.class, movieId);
         identityMap.removeAll(MovieCopy.class);

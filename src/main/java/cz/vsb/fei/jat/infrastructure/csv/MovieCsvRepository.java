@@ -166,7 +166,6 @@ public class MovieCsvRepository implements MovieRepository {
         unit.stageReplace(table, rows);
     }
 
-    //Forgets the movie and the cached records that contain it
     private void forgetCachedMovie(int movieId) {
         identityMap.remove(Movie.class, movieId);
         identityMap.removeAll(MovieCopy.class);

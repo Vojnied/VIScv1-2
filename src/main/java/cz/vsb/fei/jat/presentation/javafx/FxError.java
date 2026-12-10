@@ -10,7 +10,6 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 
-//Runs UI actions and shows their errors in dialogs
 final class FxError {
 
     private FxError() {

@@ -15,7 +15,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-//Form for editing a customer
 class CustomerDialog extends Dialog<Customer> {
 
     CustomerDialog(CustomerService customerService, User actor, Customer customer) {

@@ -37,7 +37,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-//Active rentals and their items
 class RentalsView implements View {
 
     private static final PseudoClass OVERDUE = PseudoClass.getPseudoClass("overdue");

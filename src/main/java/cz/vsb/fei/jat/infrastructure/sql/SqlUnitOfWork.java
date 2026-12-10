@@ -17,7 +17,6 @@ import cz.vsb.fei.jat.repository.UserRepository;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-//SQL unit of work: all repositories share one JDBC connection and one transaction
 public class SqlUnitOfWork implements UnitOfWork {
 
     private final SqlConnector connector;

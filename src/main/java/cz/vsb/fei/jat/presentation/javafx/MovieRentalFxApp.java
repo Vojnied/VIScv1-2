@@ -31,7 +31,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
-//Main window: sign-in page, then the sidebar with the pages of the user's role
 public class MovieRentalFxApp extends Application {
 
     private static String storageLabel;

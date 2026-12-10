@@ -15,7 +15,6 @@ public interface MovieCopyRepository {
 
     List<MovieCopy> findByMovie(int movieId);
 
-    //Copies in good condition that are not rented out
     List<MovieCopy> findAvailableByMovie(int movieId);
 
     boolean isAvailable(int copyId);

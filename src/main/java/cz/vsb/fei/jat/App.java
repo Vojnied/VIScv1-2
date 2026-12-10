@@ -14,7 +14,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Scanner;
 
-//Console entry point: builds the services and starts the text menu
 public final class App {
 
     private App() {

@@ -8,7 +8,6 @@ import javafx.scene.Node;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 
-//Table column factories
 final class Columns {
 
     private Columns() {

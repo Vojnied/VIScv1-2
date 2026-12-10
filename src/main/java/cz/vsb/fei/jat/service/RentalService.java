@@ -24,7 +24,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 
-//Creating, returning and cancelling rentals
 public class RentalService {
 
     private static final int RENTAL_DAYS = 7;
@@ -94,7 +93,6 @@ public class RentalService {
         }
     }
 
-    //Employee linked to the account, if any
     public Optional<Employee> employeeOf(User actor) {
         if (actor == null || actor.employeeId() == null) {
             return Optional.empty();
@@ -114,12 +112,10 @@ public class RentalService {
         }
     }
 
-    //Current date of the service clock
     public LocalDate today() {
         return LocalDate.now(clock);
     }
 
-    //Rental created by an administrator for any customer
     public Rental rent(User actor, int customerId, int employeeId, List<Integer> copyIds) {
         Authorization.requireSelfOrAdmin(actor, customerId,
                 "You can only rent copies for yourself");
@@ -138,7 +134,6 @@ public class RentalService {
         }
     }
 
-    //Rental created by a customer at a chosen branch
     public Rental rentAtBranch(User actor, int customerId, int branchId, List<Integer> copyIds) {
         Authorization.requireSelfOrAdmin(actor, customerId,
                 "You can only rent copies for yourself");
@@ -206,7 +201,6 @@ public class RentalService {
         return returnItem(actor, rentalItemId, false);
     }
 
-    //Returns one item and optionally marks its copy Damaged
     public RentalItem returnItem(User actor, int rentalItemId, boolean damaged) {
         if (damaged) {
             Authorization.requireAdmin(actor, "record a damaged copy");
@@ -250,7 +244,6 @@ public class RentalService {
         }
     }
 
-    //Cancels an active rental and releases its copies
     public void cancelRental(User actor, int rentalId) {
         try (UnitOfWork unit = factory.createUnit()) {
             Rental rental = unit.rentals().findById(rentalId)

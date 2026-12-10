@@ -38,7 +38,6 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 
-//Shared UI helpers: styles, icons, labels and toasts
 final class Ui {
 
     static final String STYLESHEET = stylesheet();

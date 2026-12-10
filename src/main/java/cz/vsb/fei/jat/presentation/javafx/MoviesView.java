@@ -43,7 +43,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-//Movie catalog with filters and the detail of the selected movie
 class MoviesView implements View {
 
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");

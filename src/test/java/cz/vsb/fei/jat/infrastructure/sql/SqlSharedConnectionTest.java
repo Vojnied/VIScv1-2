@@ -17,7 +17,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-//Runs only with -Dsql.test=true against a real SQL Server
 class SqlSharedConnectionTest {
 
     @BeforeAll

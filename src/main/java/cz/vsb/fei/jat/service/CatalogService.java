@@ -23,7 +23,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-//Movies, copies, actors and genres
 public class CatalogService {
 
     private static final int MIN_RELEASE_YEAR = 1888;
@@ -43,7 +42,6 @@ public class CatalogService {
         }
     }
 
-    //All movies with genres, cast and copy availability
     public List<MovieSummary> listCatalog() {
         try (UnitOfWork unit = factory.createUnit()) {
             List<MovieSummary> summaries = new ArrayList<>();
@@ -176,7 +174,6 @@ public class CatalogService {
         return getMovieDetail(movie.id());
     }
 
-    //Deletes a movie that has no copies
     public void deleteMovie(User actor, int movieId) {
         Authorization.requireAdmin(actor, "delete movies");
         try (UnitOfWork unit = factory.createUnit()) {
@@ -209,7 +206,6 @@ public class CatalogService {
         }
     }
 
-    //Moves a copy to another branch or changes its condition
     public MovieCopy updateCopy(User actor, int copyId, int branchId, CopyCondition condition) {
         Authorization.requireAdmin(actor, "edit copies");
         if (condition == null) {

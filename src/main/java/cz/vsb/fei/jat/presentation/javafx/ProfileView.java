@@ -21,7 +21,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-//Account details and password change
 class ProfileView implements View {
 
     private final AuthService authService;

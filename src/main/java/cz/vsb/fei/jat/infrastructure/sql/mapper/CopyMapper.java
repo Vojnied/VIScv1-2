@@ -8,7 +8,6 @@ import cz.vsb.fei.jat.infrastructure.IdentityMap;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-//Maps the copy columns with the given prefix to a MovieCopy
 public final class CopyMapper {
 
     private CopyMapper() {

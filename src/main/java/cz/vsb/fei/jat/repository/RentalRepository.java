@@ -13,7 +13,6 @@ public interface RentalRepository {
 
     List<Rental> findAll();
 
-    //Inserts only the rental header; items go through RentalItemRepository
     Rental insert(Rental rental);
 
     List<Rental> findByCustomer(int customerId);
@@ -26,6 +25,5 @@ public interface RentalRepository {
 
     void updateStatus(int rentalId, RentalStatus status);
 
-    //Deletes items of the rental that were not returned yet
     void deleteOpenItems(int rentalId);
 }

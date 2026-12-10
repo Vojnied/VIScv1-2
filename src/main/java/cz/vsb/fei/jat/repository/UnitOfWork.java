@@ -1,6 +1,5 @@
 package cz.vsb.fei.jat.repository;
 
-//One transaction shared by all repositories it returns
 public interface UnitOfWork extends AutoCloseable {
 
     CustomerRepository customers();
@@ -27,7 +26,6 @@ public interface UnitOfWork extends AutoCloseable {
 
     void rollback();
 
-    //Ends the unit; without commit() the changes are rolled back
     @Override
     void close();
 }

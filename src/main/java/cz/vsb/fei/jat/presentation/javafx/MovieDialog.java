@@ -37,7 +37,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-//Form for adding or editing a movie
 class MovieDialog extends Dialog<MovieDetail> {
 
     private final CatalogService catalogService;

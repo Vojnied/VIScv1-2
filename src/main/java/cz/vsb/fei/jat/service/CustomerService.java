@@ -9,7 +9,6 @@ import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.util.List;
 
-//Customer list, registration and profile changes
 public class CustomerService {
 
     private final UnitOfWorkFactory factory;

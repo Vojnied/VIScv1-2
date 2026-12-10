@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-//Runs only with -Dsql.test=true against a real SQL Server
 class SqlIntegrationTest {
 
     @BeforeAll

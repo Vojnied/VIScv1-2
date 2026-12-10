@@ -2,7 +2,6 @@ package cz.vsb.fei.jat.domain;
 
 import java.util.List;
 
-//Catalog entry: movie with its genres, cast and copies
 public record MovieSummary(Movie movie, List<Genre> genres, List<Actor> actors,
                            List<CopyStatus> copies) {
 

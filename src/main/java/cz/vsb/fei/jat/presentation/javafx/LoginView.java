@@ -17,7 +17,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-//Sign-in page
 class LoginView {
 
     private final StackPane root = new StackPane();

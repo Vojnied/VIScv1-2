@@ -20,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-//CSV unit of work: changes are buffered and written to the files on commit()
 public class TextUnitOfWork implements UnitOfWork {
 
     private sealed interface Operation permits Append, Replace {
@@ -67,13 +66,11 @@ public class TextUnitOfWork implements UnitOfWork {
         return loader;
     }
 
-    //Buffers a new row of the table
     void stageAppend(String table, Map<String, String> row) {
         requireOpen();
         operations.add(new Append(table, row));
     }
 
-    //Next free id of the table, including rows buffered in this unit
     int nextId(String table, String idColumn) {
         requireOpen();
         int maxId = 0;
@@ -91,7 +88,6 @@ public class TextUnitOfWork implements UnitOfWork {
         return maxId + 1;
     }
 
-    //Rows of the table including the changes buffered in this unit
     List<Map<String, String>> rowsForWrite(String table) {
         requireOpen();
         List<Map<String, String>> rows = loader.rows(table);
@@ -108,7 +104,6 @@ public class TextUnitOfWork implements UnitOfWork {
         return rows;
     }
 
-    //Buffers new content of the whole table
     void stageReplace(String table, List<Map<String, String>> rows) {
         requireOpen();
         List<Map<String, String>> rowsCopy = new ArrayList<>();

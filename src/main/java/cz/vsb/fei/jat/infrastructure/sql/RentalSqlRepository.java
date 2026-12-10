@@ -16,7 +16,6 @@ import java.util.Optional;
 
 public class RentalSqlRepository implements RentalRepository {
 
-    //Rentals with customer, employee, branch and items in one query
     private static final String SELECT_RENTALS =
             "SELECT r.rental_id AS r_id, r.rental_date AS r_rental_date, r.status AS r_status, "
                     + "c.customer_id AS c_id, c.first_name AS c_first_name, "
@@ -116,7 +115,6 @@ public class RentalSqlRepository implements RentalRepository {
         identityMap.remove(Rental.class, rentalId);
     }
 
-    //Loads rentals matching the condition, one result row per item
     private List<Rental> findWhere(String where, Object[] params) {
         String sql = SELECT_RENTALS + (where.isEmpty() ? "" : " WHERE " + where)
                 + " ORDER BY r.rental_id, ri.rental_item_id";

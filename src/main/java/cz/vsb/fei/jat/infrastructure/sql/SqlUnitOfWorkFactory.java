@@ -9,7 +9,6 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
-//Opens a JDBC connection with auto-commit off for each unit of work
 public class SqlUnitOfWorkFactory implements UnitOfWorkFactory {
 
     private final String url;

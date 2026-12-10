@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.stream.Collectors;
 
-//Text menu version of the application
 public class ConsoleApp {
 
     private final String storageLabel;

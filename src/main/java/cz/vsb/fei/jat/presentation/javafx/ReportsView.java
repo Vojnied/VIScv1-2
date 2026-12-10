@@ -30,7 +30,6 @@ import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
-//Reports for a chosen period with CSV export
 class ReportsView implements View {
 
     private final ReportService reportService;

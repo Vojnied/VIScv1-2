@@ -10,7 +10,6 @@ import cz.vsb.fei.jat.repository.UnitOfWorkFactory;
 
 import java.util.Locale;
 
-//Login, registration and password change
 public class AuthService {
 
     private final UnitOfWorkFactory factory;
@@ -36,7 +35,6 @@ public class AuthService {
         }
     }
 
-    //Creates a customer and its USER account
     public User register(String username, String password, String firstName,
                          String lastName, String phone) {
         String normalizedUsername = normalizeUsername(username);

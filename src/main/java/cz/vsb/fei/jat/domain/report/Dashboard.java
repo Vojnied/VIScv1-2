@@ -3,7 +3,6 @@ package cz.vsb.fei.jat.domain.report;
 import java.math.BigDecimal;
 import java.util.List;
 
-//Numbers and lists shown on the administrator dashboard
 public record Dashboard(
         BigDecimal revenueThisMonth,
         long rentalsThisMonth,

@@ -11,7 +11,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-//Small helper that runs SQL statements on the connection of a unit of work
 public class Jdbc {
 
     private final Connection connection;
@@ -25,7 +24,6 @@ public class Jdbc {
         return queryCount;
     }
 
-    //Maps the current row of a result set to an object
     @FunctionalInterface
     public interface RowMapper<T> {
         T map(ResultSet rs) throws SQLException;
@@ -56,7 +54,6 @@ public class Jdbc {
         }
     }
 
-    //Runs an INSERT and returns the generated id
     public int insertReturningKey(String sql, Object[] params) {
         try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, params);

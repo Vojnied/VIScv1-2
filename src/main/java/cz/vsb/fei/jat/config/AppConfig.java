@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
-//Application settings read from config.properties
 public final class AppConfig {
 
     public enum Storage {

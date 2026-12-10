@@ -2,7 +2,6 @@ package cz.vsb.fei.jat.domain;
 
 import java.math.BigDecimal;
 
-//Rental price of one copy by its format
 public final class PriceList {
 
     private PriceList() {

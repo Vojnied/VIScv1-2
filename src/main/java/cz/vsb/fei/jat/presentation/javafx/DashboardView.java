@@ -34,7 +34,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
-//Administrator overview with numbers and charts
 class DashboardView implements View {
 
     private final ReportService reportService;

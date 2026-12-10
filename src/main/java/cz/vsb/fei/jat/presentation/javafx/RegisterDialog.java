@@ -16,7 +16,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-//Registration form for a new customer account
 class RegisterDialog extends Dialog<User> {
 
     RegisterDialog(AuthService authService) {

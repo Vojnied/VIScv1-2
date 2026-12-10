@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-//Rented items of a period grouped by movie, customer, employee and branch
 public record Report(
         LocalDate from,
         LocalDate to,

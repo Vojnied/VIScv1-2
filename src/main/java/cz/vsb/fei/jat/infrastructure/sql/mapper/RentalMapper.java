@@ -14,7 +14,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-//Builds a rental from joined rows, one row per item
 public final class RentalMapper {
 
     private RentalMapper() {

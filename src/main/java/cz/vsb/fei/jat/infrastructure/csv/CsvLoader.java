@@ -9,7 +9,6 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
-//Opens the CSV tables and converts column values
 public final class CsvLoader {
 
     private final Path directory;

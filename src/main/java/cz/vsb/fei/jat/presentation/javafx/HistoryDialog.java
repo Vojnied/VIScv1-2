@@ -28,7 +28,6 @@ import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-//All rentals of one customer
 class HistoryDialog extends Dialog<Void> {
 
     private final User actor;

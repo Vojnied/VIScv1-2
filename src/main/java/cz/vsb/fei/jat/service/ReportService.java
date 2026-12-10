@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-//Dashboard and period reports for administrators
 public class ReportService {
 
     private static final int MONTHS_IN_CHART = 6;
@@ -140,7 +139,6 @@ public class ReportService {
         }
     }
 
-    //Report as CSV text for the export
     public static String toCsv(Report report) {
         StringBuilder csv = new StringBuilder();
         csv.append("Report;").append(report.from()).append(';').append(report.to()).append('\n');
